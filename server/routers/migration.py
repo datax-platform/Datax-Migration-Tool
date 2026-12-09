@@ -188,6 +188,14 @@ async def analyze_sqlite(req: AnalyzeSqliteRequest):
     await log_manager.broadcast("Ejecutando Agente Analizador Inteligente de SQLite...", "info", "migration")
     agent_res = run_agent_sqlite_analysis(sqlite_file, api_key=api_key, report_code=req.report_code or "")
     await log_manager.broadcast(f"Análisis completado ({agent_res.get('source', 'Heurístico')})", "info", "migration")
+    if agent_res.get("token_usage"):
+        tu = agent_res["token_usage"]
+        await log_manager.broadcast(
+            f"[Gemini Tokens] {tu.get('model')}: {tu.get('total_tokens', 0):,} total "
+            f"(Prompt: {tu.get('prompt_tokens', 0):,} | Respuesta: {tu.get('completion_tokens', 0):,})",
+            "info",
+            "migration",
+        )
 
     # Generar vista previa con la clasificación del agente
     try:

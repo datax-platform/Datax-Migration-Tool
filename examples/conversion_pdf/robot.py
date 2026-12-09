@@ -2,9 +2,11 @@ import os
 import re
 import pandas as pd
 import pdfplumber
-from conversion_tools import to_numeric_datax
+from models.conversion.Conversion_Base import Conversion_Base
+from models.conversion.tools.conversion_tools import to_numeric_datax
 
-class Robot:
+
+class Robot(Conversion_Base):
     """
     Robot de conversión de ejemplo para archivos PDF usando pdfplumber.
     """

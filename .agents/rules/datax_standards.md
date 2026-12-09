@@ -116,12 +116,9 @@ Los robots de descarga interactúan con portales web, repositorios o APIs extern
   ```python
   Robot = D_BO_000000289
   ```
-- Soporte opcional de clase base:
+- Clase base obligatoria (import directo, sin `try/except`):
   ```python
-  try:
-      from models.download import Download_Base
-  except ImportError:
-      Download_Base = object
+  from models.download.Download_Base import Download_Base
   ```
 
 ---
@@ -206,13 +203,18 @@ Utilizado cuando los archivos deben persistirse en disco organizados y la plataf
 
 ---
 
-## 3. 🛡️ Autosuficiencia y Aprendizaje en `data-processing-modules`
-- Los desarrolladores en este repositorio **NO requieren ni tienen acceso a `data-processing-platform-dev`** ni bases de datos de red interna.
-- Todo el código debe importar herramientas locales:
+## 3. 🛡️ Importaciones Oficiales (data-processing-platform)
+- Todo robot entregado debe usar las rutas oficiales de la plataforma, directas y **sin `try/except`**:
   ```python
-  from conversion_tools import to_numeric_datax
-  from download_tools import createDirectoryStruct
+  # Conversión
+  from models.conversion.Conversion_Base import Conversion_Base
+  from models.conversion.tools.conversion_tools import to_numeric_datax
+  # Descarga
+  from models.download.Download_Base import Download_Base
+  from models.download.tools.download_tools import createDirectoryStruct
   ```
+- ❌ Ya NO se usa la forma local `from conversion_tools import ...` / `from download_tools import ...`
+  (era solo para que los pasantes probaran en `data-processing-modules`).
 - Para estudiar robots aprobados y resolver dudas, consultar las ramas remotas del repositorio:
   ```bash
   git fetch origin

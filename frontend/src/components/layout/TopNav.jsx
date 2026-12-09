@@ -1,12 +1,14 @@
 import React from "react";
-import { Download, RefreshCw, Truck, Sparkles, BarChart3 } from "lucide-react";
+import { Download, RefreshCw, Truck, Layers, Sparkles, BarChart3, Activity } from "lucide-react";
 
 export function TopNav({ activeTab, onSelectTab }) {
   const tabs = [
     { id: "download", label: "Robots de Descarga", icon: Download, tag: "D_..." },
     { id: "conversion", label: "Robots de Conversión", icon: RefreshCw, tag: "C_..." },
     { id: "migration", label: "Robots de Migración", icon: Truck, tag: "M_..." },
+    { id: "product", label: "Robots de Producto", icon: Layers, tag: "DB_..." },
     { id: "autogenerate", label: "AutoGenerate (IA)", icon: Sparkles, tag: "Taiga (Beta)" },
+    { id: "monitor", label: "Monitoreo", icon: Activity, tag: "IA + Taiga" },
     { id: "metrics", label: "Métricas", icon: BarChart3, tag: "Auditoría" },
   ];
 

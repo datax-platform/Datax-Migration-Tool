@@ -6,7 +6,9 @@ import { ConfigModal } from "./components/layout/ConfigModal";
 import { DownloadView } from "./views/DownloadView";
 import { ConversionView } from "./views/ConversionView";
 import { MigrationView } from "./views/MigrationView";
+import { ProductView } from "./views/ProductView";
 import { AutoGenerateView } from "./views/AutoGenerateView";
+import { MonitorView } from "./views/MonitorView";
 import { MetricsView } from "./views/MetricsView";
 import { api } from "./services/api";
 import { LogSocket } from "./services/websocket";
@@ -61,12 +63,18 @@ export function App() {
         {activeTab === "migration" && (
           <MigrationView externalLogs={logs} onClearLogs={() => setLogs([])} />
         )}
+        {activeTab === "product" && (
+          <ProductView externalLogs={logs} onClearLogs={() => setLogs([])} />
+        )}
         {activeTab === "autogenerate" && (
           <AutoGenerateView
             externalLogs={logs}
             onClearLogs={() => setLogs([])}
             onNavigateTab={setActiveTab}
           />
+        )}
+        {activeTab === "monitor" && (
+          <MonitorView externalLogs={logs} onClearLogs={() => setLogs([])} />
         )}
         {activeTab === "metrics" && <MetricsView />}
       </main>

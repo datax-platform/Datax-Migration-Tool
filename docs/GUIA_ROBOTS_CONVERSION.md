@@ -61,11 +61,16 @@ if m:
     return m.group(1)
 ```
 
-### ❌ Gotcha 2: Importar desde plataformas externas
+### ❌ Gotcha 2: Usar los imports locales de prueba
 ```python
-# INCORRECTO:
-from models.conversion.tools.conversion_tools import to_numeric_datax
-
-# CORRECTO (Autosuficiente en data-processing-modules):
+# INCORRECTO (forma local, solo servía para pruebas de pasantes):
 from conversion_tools import to_numeric_datax
+try:
+    from models.conversion import Conversion_Base
+except ImportError:
+    Conversion_Base = object
+
+# CORRECTO (data-processing-platform):
+from models.conversion.Conversion_Base import Conversion_Base
+from models.conversion.tools.conversion_tools import to_numeric_datax
 ```

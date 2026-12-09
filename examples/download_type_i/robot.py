@@ -10,12 +10,8 @@ import os
 import re
 import traceback
 from playwright.sync_api import sync_playwright
-from download_tools import format_date, month_to_number
-
-try:
-    from models.download import Download_Base
-except ImportError:
-    Download_Base = object
+from models.download.Download_Base import Download_Base
+from models.download.tools.download_tools import format_date, month_to_number
 
 
 class D_BO_000000001(Download_Base):

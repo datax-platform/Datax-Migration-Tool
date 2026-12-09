@@ -64,12 +64,8 @@ import traceback
 import pandas as pd
 from typing import Tuple
 
-from conversion_tools import to_numeric_datax
-
-try:
-    from models.conversion import Conversion_Base
-except ImportError:
-    Conversion_Base = object
+from models.conversion.Conversion_Base import Conversion_Base
+from models.conversion.tools.conversion_tools import to_numeric_datax
 
 
 class D_BO_XXXXXXXXX_XX(Conversion_Base):

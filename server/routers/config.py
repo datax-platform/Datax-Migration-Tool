@@ -64,8 +64,8 @@ def get_config():
 
 @router.post("")
 def update_config(payload: ConfigUpdate):
-    root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    env_path = os.path.join(root_dir, ".env")
+    # Mismo .env que se lee al arrancar (raíz del proyecto), no server/.env
+    env_path = core_cfg.ENV_PATH
     
     current = get_current_config()
     data = payload.dict(exclude_unset=True)

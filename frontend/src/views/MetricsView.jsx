@@ -19,6 +19,14 @@ import { api } from "../services/api";
 import { Badge } from "../components/ui/Badge";
 import { Toast } from "../components/ui/Toast";
 
+// Tokens de razonamiento ("thinking"): Gemini los cobra como salida.
+// En registros antiguos pueden venir en 0, así que se deducen del total.
+const thoughtsOf = (x) => {
+  const stored = Number(x?.thoughts_tokens || 0);
+  const derived = Number(x?.total_tokens || 0) - Number(x?.prompt_tokens || 0) - Number(x?.completion_tokens || 0);
+  return Math.max(stored, derived, 0);
+};
+
 export function MetricsView() {
   const [toast, setToast] = useState(null);
   const [period, setPeriod] = useState("7d"); // "hoy", "7d", "30d", "custom"
@@ -38,10 +46,48 @@ export function MetricsView() {
     full_pipeline: 0,
   });
   const [filterTitle, setFilterTitle] = useState("Últimos 7 días");
+  const [tokenStats, setTokenStats] = useState(null);
+  const [loadingTokens, setLoadingTokens] = useState(false);
 
   useEffect(() => {
     loadMetrics(period, customStart, customEnd, onlyFullPipeline);
   }, [period, onlyFullPipeline]);
+
+  useEffect(() => {
+    loadTokenUsage();
+  }, []);
+
+  const loadTokenUsage = async () => {
+    setLoadingTokens(true);
+    try {
+      const res = await api.get("/metrics/tokens?limit=30");
+      if (res.data?.success) {
+        setTokenStats(res.data);
+      }
+    } catch {
+      // silent
+    } finally {
+      setLoadingTokens(false);
+    }
+  };
+
+  const handleResetTokens = async () => {
+    try {
+      await api.delete("/metrics/tokens");
+      await loadTokenUsage();
+      setToast({
+        type: "success",
+        title: "Contadores Reiniciados",
+        message: "El historial de consumo de tokens Gemini fue limpiado.",
+      });
+    } catch (e) {
+      setToast({
+        type: "error",
+        title: "Error al reiniciar tokens",
+        message: e.response?.data?.detail || e.message,
+      });
+    }
+  };
 
   const loadMetrics = async (p, start = "", end = "", fullPipeline = onlyFullPipeline) => {
     setLoading(true);
@@ -492,6 +538,133 @@ export function MetricsView() {
             </tbody>
           </table>
         </div>
+      </div>
+
+      {/* GEMINI TOKEN CONSUMPTION SECTION */}
+      <div className="hp-card p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-[#1a1a1a] flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[#024ad8]" />
+              <span>Consumo de Tokens — Google Gemini API</span>
+            </h3>
+            <p className="text-xs text-[#636363]">
+              Registro acumulado de tokens y gasto estimado (USD) en Migración, AutoGenerate y Monitoreo IA.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={loadTokenUsage}
+              disabled={loadingTokens}
+              className="hp-btn hp-btn-outline text-xs h-8 px-3"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loadingTokens ? "animate-spin" : ""}`} />
+              <span>Actualizar</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleResetTokens}
+              className="hp-btn hp-btn-outline-ink text-xs h-8 px-3"
+            >
+              <span>Reiniciar Contadores</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          {[
+            {
+              label: "Total General Gemini",
+              bucket: tokenStats?.totals?.overall,
+              accent: "border-[#024ad8]/30 bg-[#c9e0fc]/15",
+              titleColor: "text-[#0e3191]",
+            },
+            {
+              label: "Módulo Migración (IA)",
+              bucket: tokenStats?.totals?.by_module?.migration,
+              accent: "border-emerald-200 bg-emerald-50/40",
+              titleColor: "text-emerald-900",
+            },
+            {
+              label: "Módulo AutoGenerate (IA)",
+              bucket: tokenStats?.totals?.by_module?.autogenerate,
+              accent: "border-amber-200 bg-amber-50/40",
+              titleColor: "text-amber-900",
+            },
+            {
+              label: "Módulo Monitoreo (IA)",
+              bucket: tokenStats?.totals?.by_module?.monitor,
+              accent: "border-purple-200 bg-purple-50/40",
+              titleColor: "text-purple-900",
+            },
+          ].map((card) => {
+            const b = card.bucket || { calls: 0, prompt_tokens: 0, completion_tokens: 0, total_tokens: 0, cost_usd: 0 };
+            const costUsd = Number(b.cost_usd || 0);
+            return (
+              <div key={card.label} className={`rounded-[6px] border p-4 ${card.accent}`}>
+                <div className={`text-xs font-bold uppercase tracking-wider ${card.titleColor}`}>
+                  {card.label}
+                </div>
+                <div className="flex items-baseline justify-between gap-2 mt-1">
+                  <div className="text-2xl font-bold font-mono text-[#1a1a1a]">
+                    {(b.total_tokens || 0).toLocaleString()} <span className="text-xs font-normal text-[#636363]">tok</span>
+                  </div>
+                  <div className="text-sm font-bold font-mono text-emerald-700" title="Gasto estimado en USD según tarifa pública por modelo">
+                    ${costUsd.toFixed(4)} <span className="text-[10px] font-normal">USD</span>
+                  </div>
+                </div>
+                <div className="text-[11px] text-[#636363] mt-1 flex flex-wrap gap-x-3">
+                  <span>Llamadas: <strong>{b.calls || 0}</strong></span>
+                  <span>Prompt: <strong>{(b.prompt_tokens || 0).toLocaleString()}</strong></span>
+                  <span>Salida: <strong>{(b.completion_tokens || 0).toLocaleString()}</strong></span>
+                  <span>Razon.: <strong>{thoughtsOf(b).toLocaleString()}</strong></span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {(tokenStats?.history || []).length > 0 && (
+          <div className="overflow-x-auto border border-[#e8e8e8] rounded-[6px]">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#f7f7f7] text-[#3d3d3d] border-b border-[#e8e8e8]">
+                <tr>
+                  <th className="py-2 px-3">Fecha / Hora</th>
+                  <th className="py-2 px-3">Módulo</th>
+                  <th className="py-2 px-3">Reporte</th>
+                  <th className="py-2 px-3">Modelo</th>
+                  <th className="py-2 px-3 text-right">Prompt</th>
+                  <th className="py-2 px-3 text-right">Respuesta</th>
+                  <th className="py-2 px-3 text-right" title="Tokens de razonamiento interno del modelo; Gemini los cobra como salida">Razonamiento</th>
+                  <th className="py-2 px-3 text-right">Total</th>
+                  <th className="py-2 px-3 text-right">Costo Est.</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#e8e8e8]">
+                {tokenStats.history.slice(0, 15).map((ev, idx) => (
+                  <tr key={idx} className="hover:bg-[#f7f7f7]/60">
+                    <td className="py-2 px-3 font-mono text-[11px] text-[#636363]">{ev.timestamp}</td>
+                    <td className="py-2 px-3">
+                      <Badge variant={ev.module === "migration" ? "success" : ev.module === "monitor" ? "info" : "primary"}>
+                        {ev.module === "migration" ? "Migración" : ev.module === "monitor" ? "Monitoreo" : "AutoGenerate"}
+                      </Badge>
+                    </td>
+                    <td className="py-2 px-3 font-mono text-[11px]">{ev.report_code || "-"}</td>
+                    <td className="py-2 px-3 font-mono text-[11px]">{ev.model}</td>
+                    <td className="py-2 px-3 font-mono text-right">{(ev.prompt_tokens || 0).toLocaleString()}</td>
+                    <td className="py-2 px-3 font-mono text-right">{(ev.completion_tokens || 0).toLocaleString()}</td>
+                    <td className="py-2 px-3 font-mono text-right text-[#636363]">{thoughtsOf(ev).toLocaleString()}</td>
+                    <td className="py-2 px-3 font-mono font-bold text-right">{(ev.total_tokens || 0).toLocaleString()}</td>
+                    <td className="py-2 px-3 font-mono font-semibold text-right text-emerald-700">
+                      ${Number(ev.cost_usd || 0).toFixed(4)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       <Toast toast={toast} onClose={() => setToast(null)} />

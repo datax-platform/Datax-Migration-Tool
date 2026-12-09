@@ -46,3 +46,18 @@ def get_engine():
         return engine
     except Exception:
         return None
+
+def get_data_engine(country: str = "BO"):
+    """Crea una conexión directa a la base de datos de datos crudos DATA_DB_<PAIS>."""
+    cfg = get_current_config()
+    try:
+        user = cfg["db_user"]
+        pw = cfg["db_pass"]
+        host = cfg["db_host"]
+        port = cfg["db_port"]
+        dbname = f"DATA_DB_{country.upper()}"
+        conn_str = f"postgresql+psycopg2://{user}:{pw}@{host}:{port}/{dbname}"
+        return create_engine(conn_str, connect_args={"connect_timeout": 3})
+    except Exception:
+        return None
+

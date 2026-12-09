@@ -16,6 +16,7 @@ import unicodedata
 from typing import Dict, Any, List, Tuple
 import requests
 import pandas as pd
+from core.token_tracker import extract_usage_from_response, record_token_usage
 
 
 def standardize_col_name(col: str) -> str:
@@ -191,39 +192,64 @@ def extract_sqlite_summary_for_agent(sqlite_path: str, target_table: str = "") -
     }
 
 
+# Modelos que Google respondió como retirados (404 "no longer available") en esta ejecución
+RETIRED_GEMINI_MODELS: set = set()
+
+_EXCLUDED_MODEL_WORDS = (
+    "-tts", "-image", "imagen", "veo", "embedding", "robotics", "computer-use", "native-audio", "live",
+    "transcribe", "omni", "nano-banana", "customtools", "aqa",
+)
+
+
+def _gemini_model_rank(name: str):
+    """Orden de preferencia: Flash estables más nuevos primero; luego latest, preview, Pro y Lite; 2.x al final."""
+    low = name.lower()
+    m = re.match(r"gemini-(\d+(?:\.\d+)?)", low)
+    version = float(m.group(1)) if m else 0.0
+    is_lite = "lite" in low
+    is_preview = "preview" in low or "exp" in low
+    if "flash" in low and not is_lite:
+        group = 0 if not is_preview else 1
+    elif low in ("gemini-flash-latest",):
+        group = 2
+    elif "pro" in low:
+        group = 3
+    elif is_lite:
+        group = 4
+    else:
+        group = 5  # nombres en clave u otros
+    if version and version < 3:
+        group += 10  # generaciones 1.x / 2.x: suelen estar retiradas para claves nuevas
+    return (group, -version, low)
+
+
 def get_available_gemini_models(api_key: str) -> List[Tuple[str, str]]:
     """
     Descubre dinámicamente los modelos Gemini disponibles para la API key del usuario
-    mediante ListModels (probando v1beta y v1).
+    mediante ListModels (probando v1beta y v1), ordenados por preferencia.
     """
     clean_key = api_key.strip()
     discovered = []
 
     for ver in ["v1beta", "v1"]:
         try:
-            url = f"https://generativelanguage.googleapis.com/{ver}/models?key={clean_key}"
-            resp = requests.get(url, timeout=8)
+            url = f"https://generativelanguage.googleapis.com/{ver}/models?pageSize=200"
+            resp = requests.get(url, headers={"x-goog-api-key": clean_key}, timeout=8)
             if resp.status_code == 200:
                 data = resp.json()
                 for m in data.get("models", []):
                     methods = m.get("supportedGenerationMethods", [])
                     if "generateContent" in methods:
                         m_name = m.get("name", "").replace("models/", "").strip()
-                        if "gemini" in m_name.lower():
+                        low = m_name.lower()
+                        if (
+                            "gemini" in low
+                            and not any(excl in low for excl in _EXCLUDED_MODEL_WORDS)
+                            and m_name not in RETIRED_GEMINI_MODELS
+                        ):
                             discovered.append((ver, m_name))
                 if discovered:
-                    def sort_key(item):
-                        name = item[1].lower()
-                        if "2.0-flash" in name:
-                            return 0
-                        if "1.5-flash" in name:
-                            return 1
-                        if "flash" in name:
-                            return 2
-                        if "pro" in name:
-                            return 3
-                        return 4
-                    discovered.sort(key=sort_key)
+                    discovered.sort(key=lambda item: _gemini_model_rank(item[1]))
                     return discovered
         except Exception:
             pass
@@ -246,7 +272,8 @@ def get_available_gemini_models(api_key: str) -> List[Tuple[str, str]]:
 def analyze_with_gemini_api(
     sqlite_summary: Dict[str, Any],
     api_key: str,
-    model_name: str = ""
+    model_name: str = "",
+    report_code: str = ""
 ) -> Dict[str, Any]:
     """
     Envía la estructura analítica del SQLite a Google Gemini API para clasificar
@@ -388,6 +415,14 @@ Responde ÚNICA Y EXCLUSIVAMENTE un objeto JSON válido (sin texto antes ni desp
 
                     parsed = json.loads(raw_text)
                     parsed["source"] = f"gemini_agent ({m_id})"
+                    usage = extract_usage_from_response(res_json, model=m_id)
+                    record_token_usage(
+                        module="migration",
+                        action="analyze_sqlite",
+                        usage=usage,
+                        report_code=report_code or str(sqlite_summary.get("table_name") or ""),
+                    )
+                    parsed["token_usage"] = usage
                     return parsed
             else:
                 last_error = f"{ver}/{m_id}: HTTP {resp.status_code} - {resp.text[:180]}"
@@ -797,7 +832,12 @@ def run_agent_sqlite_analysis(
         return summary
 
     if api_key and api_key.strip():
-        gemini_res = analyze_with_gemini_api(summary, api_key=api_key.strip(), model_name=model_name)
+        gemini_res = analyze_with_gemini_api(
+            summary,
+            api_key=api_key.strip(),
+            model_name=model_name,
+            report_code=report_code or "",
+        )
         if "error" not in gemini_res:
             gemini_res = validate_and_sanitize_agent_result(gemini_res, summary)
             gemini_res["sqlite_summary"] = summary

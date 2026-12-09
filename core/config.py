@@ -3,9 +3,18 @@
 import os
 from sqlalchemy import create_engine
 
+# Único archivo de configuración: el .env de la raíz del proyecto.
+# (Docker también lo usa vía env_file en docker-compose.)
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ENV_PATH = os.path.join(ROOT_DIR, ".env")
+
 try:
-    from dotenv import load_dotenv
-    load_dotenv()
+    from dotenv import dotenv_values
+    # Una variable que ya existe con valor (p. ej. inyectada por Docker) se respeta;
+    # una que no existe o llega vacía se toma del .env.
+    for _k, _v in dotenv_values(ENV_PATH).items():
+        if _v is not None and not os.environ.get(_k):
+            os.environ[_k] = _v
 except ImportError:
     pass
 

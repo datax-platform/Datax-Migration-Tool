@@ -24,10 +24,7 @@ Esta skill guía el desarrollo integral de robots de descarga en `data-processin
 
 1. **Nombre de Clase y Alias**:
    ```python
-   try:
-       from models.download import Download_Base
-   except ImportError:
-       Download_Base = object
+   from models.download.Download_Base import Download_Base
 
    class D_BO_000000481(Download_Base):
        # Métodos del tipo elegido
@@ -59,12 +56,8 @@ import os
 import re
 import traceback
 from playwright.sync_api import sync_playwright
-from download_tools import format_date, month_to_number
-
-try:
-    from models.download import Download_Base
-except ImportError:
-    Download_Base = object
+from models.download.Download_Base import Download_Base
+from models.download.tools.download_tools import format_date, month_to_number
 
 
 class D_BO_000000000(Download_Base):
@@ -134,12 +127,8 @@ import re
 import shutil
 import urllib.request
 import traceback
-from download_tools import format_date
-
-try:
-    from models.download import Download_Base
-except ImportError:
-    Download_Base = object
+from models.download.Download_Base import Download_Base
+from models.download.tools.download_tools import format_date
 
 
 class D_BO_000000000(Download_Base):
@@ -188,12 +177,8 @@ import shutil
 from datetime import datetime
 import pandas as pd
 import requests
-from download_tools import format_date, month_to_number
-
-try:
-    from models.download import Download_Base
-except ImportError:
-    Download_Base = object
+from models.download.Download_Base import Download_Base
+from models.download.tools.download_tools import format_date, month_to_number
 
 
 class D_BO_000000000(Download_Base):
@@ -236,12 +221,8 @@ Robot = D_BO_000000000
 import os
 import shutil
 import re
-from download_tools import format_date
-
-try:
-    from models.download import Download_Base
-except ImportError:
-    Download_Base = object
+from models.download.Download_Base import Download_Base
+from models.download.tools.download_tools import format_date
 
 
 class D_BO_000000000(Download_Base):
@@ -286,7 +267,7 @@ wb.close()
 
 ### B. Extraer Fechas en Español desde PDFs
 ```python
-from download_tools import text_extract, month_to_number
+from models.download.tools.download_tools import text_extract, month_to_number
 
 lines = text_extract(pdf_path)
 for line in lines:

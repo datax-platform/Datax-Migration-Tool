@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import text
 from server.dependencies import get_engine, get_current_config
+from core.token_tracker import get_token_usage_summary, reset_token_usage
 
 router = APIRouter(prefix="/api/metrics", tags=["Métricas de Productividad"])
 
@@ -167,3 +168,15 @@ def get_productivity_metrics(
             "stats": {"total": 0, "with_download": 0, "with_conversion": 0, "with_migration": 0, "full_pipeline": 0},
             "filter": {"desde": str(f_desde), "hasta": str(f_hasta), "title": title, "only_full_pipeline": only_full_pipeline}
         }
+
+
+@router.get("/tokens")
+def get_gemini_tokens(limit: int = Query(50, ge=1, le=200)):
+    """Retorna el consumo acumulado y el historial reciente de tokens de Gemini (Migración y AutoGenerate)."""
+    return get_token_usage_summary(limit=limit)
+
+
+@router.delete("/tokens")
+def clear_gemini_tokens():
+    """Reinicia los contadores e historial de consumo de tokens de Gemini."""
+    return reset_token_usage()

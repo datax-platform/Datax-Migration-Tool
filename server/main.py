@@ -10,7 +10,7 @@ if PROJECT_ROOT not in sys.path:
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from server.utils.logger_stream import log_manager
-from server.routers import config, download, conversion, migration, autogenerate, metrics, routes_test
+from server.routers import config, download, conversion, migration, product, autogenerate, metrics, routes_test, monitor
 
 app = FastAPI(
     title="DataX Migration Studio API",
@@ -31,8 +31,10 @@ app.include_router(config.router)
 app.include_router(download.router)
 app.include_router(conversion.router)
 app.include_router(migration.router)
+app.include_router(product.router)
 app.include_router(autogenerate.router)
 app.include_router(metrics.router)
+app.include_router(monitor.router)
 app.include_router(routes_test.router)
 
 @app.websocket("/ws/logs")

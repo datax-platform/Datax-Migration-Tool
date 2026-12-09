@@ -42,8 +42,13 @@ export function AutoGenerateView({ externalLogs = [], onClearLogs, onNavigateTab
   const [instructions, setInstructions] = useState("");
   const [generatedCode, setGeneratedCode] = useState("");
   const [summary, setSummary] = useState([]);
+  const [tokenUsage, setTokenUsage] = useState(null);
+  const [autoGenTokenTotal, setAutoGenTokenTotal] = useState(null);
   const [loading, setLoading] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [healing, setHealing] = useState(false);
+  const [healAttempts, setHealAttempts] = useState([]);
+  const [testStatus, setTestStatus] = useState(null); // null | { success, stage, error }
   const [localLogs, setLocalLogs] = useState([]);
   const [exporting, setExporting] = useState(false);
   const [toast, setToast] = useState(null);
@@ -55,7 +60,19 @@ export function AutoGenerateView({ externalLogs = [], onClearLogs, onNavigateTab
 
   useEffect(() => {
     loadTasks();
+    loadAutoGenTokens();
   }, []);
+
+  const loadAutoGenTokens = async () => {
+    try {
+      const res = await api.get("/metrics/tokens?limit=5");
+      if (res.data?.totals?.by_module?.autogenerate) {
+        setAutoGenTokenTotal(res.data.totals.by_module.autogenerate);
+      }
+    } catch {
+      // silent fallback
+    }
+  };
 
   useEffect(() => {
     let res = [...tasks];
@@ -116,7 +133,13 @@ export function AutoGenerateView({ externalLogs = [], onClearLogs, onNavigateTab
     if (task.decimal_separator)
       extra += `Separador decimal: ${task.decimal_separator}\n`;
     if (task.key_words) extra += `Palabras clave: ${task.key_words}\n`;
+    if (task.task_type === "download") {
+      if (task.download_type) extra += `Tipo: ${task.download_type}\n`;
+      if (task.updated_to) extra += `updated_to: ${task.updated_to}\n`;
+    }
     setInstructions(extra.trim());
+    setTestStatus(null);
+    setHealAttempts([]);
 
     // Fetch attachments and detailed story
     try {
@@ -173,6 +196,62 @@ export function AutoGenerateView({ externalLogs = [], onClearLogs, onNavigateTab
     }
   };
 
+  const taigaTestParams = () => ({
+    key_words: selectedTask?.key_words ?? null,
+    page_number: selectedTask?.page_number || null,
+    decimal_separator: selectedTask?.decimal_separator || null,
+    download_type: selectedTask?.download_type || null,
+  });
+
+  const handleGenerateAndHeal = async (fromCurrentCode = false) => {
+    setHealing(true);
+    setTestStatus(null);
+    setHealAttempts([]);
+    setLocalLogs((prev) => [
+      ...prev,
+      fromCurrentCode
+        ? `[Auto-corrección] Probando y corrigiendo el código actual de ${reportCode}...`
+        : `[Auto-corrección] Generando ${reportCode} y corrigiendo hasta pasar el test oficial...`,
+    ]);
+    try {
+      const res = await api.post(
+        "/autogenerate/generate-and-heal",
+        {
+          report_code: reportCode,
+          robot_type: robotType,
+          sample_path: samplePath,
+          instructions: instructions,
+          report_name: selectedTask?.report_name || selectedTask?.subject || "",
+          max_attempts: 4,
+          initial_code: fromCurrentCode ? generatedCode : "",
+          ...taigaTestParams(),
+        },
+        { timeout: 1200000 },
+      );
+      setGeneratedCode(res.data.robot_code || "");
+      setSummary(res.data.summary || []);
+      setHealAttempts(res.data.attempts || []);
+      if (res.data.sample_path && !samplePath) setSamplePath(res.data.sample_path);
+      const tr = res.data.test_result || {};
+      setTestStatus({ success: !!res.data.success, stage: tr.stage, error: tr.error });
+      loadAutoGenTokens();
+      const n = (res.data.attempts || []).length;
+      setLocalLogs((prev) => [
+        ...prev,
+        res.data.success
+          ? `[Auto-corrección OK] ${reportCode} pasa el test oficial (${n} prueba(s): ${res.data.ai_fixes || 0} corrección(es) con IA, ${res.data.auto_fixes || 0} sin IA, ${(res.data.total_tokens || 0).toLocaleString()} tokens).`
+          : `[Auto-corrección ALERTA] No pasó tras ${n} intento(s). Último fallo en '${tr.stage}': ${(tr.error || "").split("\n")[0]}`,
+      ]);
+    } catch (e) {
+      setLocalLogs((prev) => [
+        ...prev,
+        `[Auto-corrección ERROR] ${e.response?.data?.detail || e.message}`,
+      ]);
+    } finally {
+      setHealing(false);
+    }
+  };
+
   const handleGenerate = async () => {
     setLoading(true);
     setLocalLogs((prev) => [
@@ -189,13 +268,21 @@ export function AutoGenerateView({ externalLogs = [], onClearLogs, onNavigateTab
           instructions: instructions,
           report_name: selectedTask?.report_name || selectedTask?.subject || "",
         },
-        { timeout: 180000 },
+        { timeout: 600000 },
       );
       setGeneratedCode(res.data.robot_code || "");
       setSummary(res.data.summary || []);
+      setTokenUsage(res.data.token_usage || null);
+      setTestStatus(null);
+      setHealAttempts([]);
+      if (res.data.sample_path && !samplePath) setSamplePath(res.data.sample_path);
+      loadAutoGenTokens();
+      const tuMsg = res.data.token_usage
+        ? ` | Tokens: ${(res.data.token_usage.total_tokens || 0).toLocaleString()} (Prompt: ${(res.data.token_usage.prompt_tokens || 0).toLocaleString()}, Resp: ${(res.data.token_usage.completion_tokens || 0).toLocaleString()})`
+        : "";
       setLocalLogs((prev) => [
         ...prev,
-        `[IA Agente] Robot ${reportCode} generado exitosamente bajo estándares DATAX.`,
+        `[IA Agente] Robot ${reportCode} generado exitosamente bajo estándares DATAX.${tuMsg}`,
       ]);
     } catch (e) {
       setLocalLogs((prev) => [
@@ -220,17 +307,23 @@ export function AutoGenerateView({ externalLogs = [], onClearLogs, onNavigateTab
         robot_code: generatedCode,
         sample_path: samplePath,
         robot_type: robotType,
+        instructions: instructions,
+        ...taigaTestParams(),
       });
+      setTestStatus({ success: !!res.data.success, stage: res.data.stage, error: res.data.error });
+      const steps = (res.data.logs || []).map((l) => `   ${l}`);
       if (res.data.success) {
         setLocalLogs((prev) => [
           ...prev,
-          `[Validador OK] El robot cumple con todos los estándares DATAX.`,
+          ...steps,
+          `[Validador OK] El robot pasa las mismas aserciones de test_conversion.py.`,
         ]);
       } else {
         setLocalLogs((prev) => [
           ...prev,
-          `[Validador ALERTA] Fallas detectadas: ${
-            res.data.error || "Revisar logs detallados."
+          ...steps,
+          `[Validador ALERTA] Falló en '${res.data.stage}': ${
+            (res.data.error || "Revisar logs detallados.").split("\n")[0]
           }`,
         ]);
       }
@@ -592,6 +685,19 @@ export function AutoGenerateView({ externalLogs = [], onClearLogs, onNavigateTab
                     : "Generar Robot Cognitivo"}
                 </span>
               </button>
+              <button
+                onClick={() => handleGenerateAndHeal(false)}
+                disabled={loading || healing}
+                className="w-full hp-btn hp-btn-secondary text-xs py-2.5 flex items-center justify-center gap-2"
+                title="Genera el robot, ejecuta el test oficial y pide a la IA que corrija los errores (hasta 4 intentos)"
+              >
+                <Sparkles className="w-4 h-4 text-emerald-500" />
+                <span>
+                  {healing
+                    ? "Generando, probando y corrigiendo..."
+                    : "Generar + Auto-corregir hasta pasar test"}
+                </span>
+              </button>
             </div>
           </div>
 
@@ -606,7 +712,11 @@ export function AutoGenerateView({ externalLogs = [], onClearLogs, onNavigateTab
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Badge variant="primary">DATAX Compliant</Badge>
+                  {testStatus && (
+                    <Badge variant={testStatus.success ? "success" : "warning"}>
+                      {testStatus.success ? "Test OK" : `Falla: ${testStatus.stage}`}
+                    </Badge>
+                  )}
                   <button
                     onClick={handleCopyCode}
                     disabled={!generatedCode}
@@ -625,6 +735,17 @@ export function AutoGenerateView({ externalLogs = [], onClearLogs, onNavigateTab
                       {testing ? "Validando..." : "Validar Estándares"}
                     </span>
                   </button>
+                  {testStatus && !testStatus.success && (
+                    <button
+                      onClick={() => handleGenerateAndHeal(true)}
+                      disabled={!generatedCode || healing}
+                      className="hp-btn hp-btn-secondary text-xs px-3 py-1 flex items-center gap-1.5"
+                      title="Envía el error del test a la IA y repite hasta que pase"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                      <span>{healing ? "Corrigiendo..." : "Auto-corregir"}</span>
+                    </button>
+                  )}
                   <button
                     onClick={handleExportToV2}
                     disabled={!generatedCode || exporting}
@@ -660,6 +781,7 @@ export function AutoGenerateView({ externalLogs = [], onClearLogs, onNavigateTab
 # de descarga oficial, y escribirá código 100% compliant listo para producción.
 # ==============================================================================`
                   }
+                  onChange={(v) => setGeneratedCode(v || "")}
                   options={{
                     minimap: { enabled: false },
                     fontSize: 12,
@@ -670,11 +792,48 @@ export function AutoGenerateView({ externalLogs = [], onClearLogs, onNavigateTab
                 />
               </div>
 
+              {healAttempts.length > 0 && (
+                <div className="p-3 border border-[#e8e8e8] rounded-[4px] space-y-1">
+                  <div className="text-xs font-bold text-[#1a1a1a]">Intentos de auto-corrección</div>
+                  {healAttempts.map((a) => (
+                    <div key={a.attempt} className="text-[11px] flex gap-2">
+                      <span className={a.success ? "text-emerald-700" : "text-red-700"}>
+                        {a.success ? "✔" : "✘"} Prueba {a.attempt}
+                      </span>
+                      <span className="text-slate-600 truncate" title={a.error || ""}>
+                        {a.success ? "Pasa el test oficial" : `${a.stage}: ${(a.error || "").split("\n")[0]}`}
+                      </span>
+                      {a.fixed_by && (
+                        <span className={a.fixed_by === "auto" ? "text-emerald-700 shrink-0" : "text-amber-700 shrink-0"}>
+                          {a.fixed_by === "auto" ? "→ corregido sin IA" : "→ corregido con IA"}
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
               {summary.length > 0 && (
-                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-[4px]">
-                  <div className="text-xs font-bold text-emerald-900 mb-1 flex items-center gap-1.5">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Resumen Cognitivo de Generación:</span>
+                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-[4px] space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Resumen Cognitivo de Generación:</span>
+                    </div>
+                    {(tokenUsage || autoGenTokenTotal) && (
+                      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                        {tokenUsage && (
+                          <span className="font-mono px-2 py-0.5 rounded bg-white border border-emerald-300 text-emerald-900 font-semibold">
+                            Última llamada ({tokenUsage.model}): {(tokenUsage.total_tokens || 0).toLocaleString()} tokens
+                          </span>
+                        )}
+                        {autoGenTokenTotal && (
+                          <span className="font-mono px-2 py-0.5 rounded bg-emerald-100 border border-emerald-300 text-emerald-950">
+                            Acumulado AutoGenerate: {(autoGenTokenTotal.total_tokens || 0).toLocaleString()} tokens ({autoGenTokenTotal.calls || 0} llamadas)
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <ul className="text-xs text-emerald-800 space-y-0.5 list-disc pl-4">
                     {summary.map((s, idx) => (

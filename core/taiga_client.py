@@ -306,3 +306,86 @@ class TaigaClient:
             return False, f"Error {res.status_code} al descargar adjunto."
         except Exception as exc:
             return False, f"Excepción al descargar: {exc}"
+
+    def get_story_comments(self, story_id: int) -> List[Dict[str, Any]]:
+        """Obtiene los comentarios/historial de una User Story en Taiga."""
+        if not self.auth_token:
+            ok, _ = self.authenticate()
+            if not ok:
+                return []
+        url = f"{self.host}/api/v1/history/userstory/{story_id}?type=comment"
+        try:
+            res = requests.get(url, headers=self._headers(), timeout=12)
+            if res.status_code == 200:
+                items = res.json()
+                comments = []
+                for item in items:
+                    if item.get("delete_comment_date"):
+                        continue
+                    user_info = item.get("user") or {}
+                    comments.append({
+                        "id": item.get("id"),
+                        "comment": item.get("comment", ""),
+                        "created_at": item.get("created_at", ""),
+                        "author": user_info.get("name") or user_info.get("username") or "Usuario",
+                    })
+                return comments
+            return []
+        except Exception:
+            return []
+
+    def update_story(
+        self,
+        story_id: int,
+        version: int,
+        status_id: Optional[int] = None,
+        comment: Optional[str] = None,
+    ) -> Tuple[bool, str, Dict[str, Any]]:
+        """Actualiza el estado y/o agrega un comentario a una User Story en Taiga."""
+        if not self.auth_token:
+            ok, msg = self.authenticate()
+            if not ok:
+                return False, msg, {}
+        url = f"{self.host}/api/v1/userstories/{story_id}"
+        payload: Dict[str, Any] = {"version": version}
+        if status_id is not None:
+            payload["status"] = status_id
+        if comment:
+            payload["comment"] = comment
+        try:
+            res = requests.patch(url, json=payload, headers=self._headers(), timeout=12)
+            if res.status_code == 200:
+                return True, "Ticket actualizado en Taiga.", res.json()
+            return False, f"Error {res.status_code} actualizando Taiga: {res.text}", {}
+        except Exception as exc:
+            return False, f"Excepción actualizando Taiga: {exc}", {}
+
+    def get_issues(self, status_name: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Obtiene los Issues del proyecto (respaldo si el tablero usa Issues además de User Stories)."""
+        if not self.project_id:
+            ok, _, _ = self.get_project_info()
+            if not ok:
+                return []
+        all_issues: List[Dict[str, Any]] = []
+        page = 1
+        try:
+            while True:
+                url = f"{self.host}/api/v1/issues?project={self.project_id}&page={page}&page_size=100&order_by=-created_date"
+                res = requests.get(url, headers=self._headers(), timeout=15)
+                if res.status_code != 200:
+                    break
+                page_data = res.json()
+                if not isinstance(page_data, list) or not page_data:
+                    break
+                all_issues.extend(page_data)
+                if len(page_data) < 100:
+                    break
+                page += 1
+            if status_name and status_name.lower() != "todos":
+                all_issues = [
+                    i for i in all_issues
+                    if (i.get("status_extra_info") or {}).get("name", "").lower() == status_name.lower()
+                ]
+            return all_issues
+        except Exception:
+            return all_issues

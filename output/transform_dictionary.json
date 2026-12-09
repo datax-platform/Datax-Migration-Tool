@@ -1,0 +1,2009 @@
+{
+ "imported_at": "2026-12-02 21:54:42",
+ "source": "Diccionario de Transformaciones.xlsx",
+ "cubes": [
+  {
+   "fuente": "APS",
+   "cube": "S_BOAPS_44_000620",
+   "name": "Producción Directa Neta de Anulación y Siniestros Directos por Entidad Aseguradora y Departamento",
+   "db_code": "DB_BO_000003",
+   "reports": [
+    "D_BO_000000447_01",
+    "D_BO_000000447_02",
+    "D_BO_000000447_03",
+    "D_BO_000000447_04",
+    "D_BO_000000447_05",
+    "D_BO_000000447_06",
+    "D_BO_000000447_07",
+    "D_BO_000000447_08",
+    "D_BO_000000447_09",
+    "D_BO_000000447_10",
+    "D_BO_000000447_11",
+    "D_BO_000000447_12",
+    "D_BO_000000447_13",
+    "D_BO_000000447_14",
+    "D_BO_000000447_15",
+    "D_BO_000000447_16",
+    "D_BO_000000447_17",
+    "D_BO_000000447_18"
+   ],
+   "report_name": "(18 reportes, uno por departamento x Producción/Siniestros)",
+   "csv_path": "158",
+   "status": "Analizado",
+   "transforms": [
+    "T1",
+    "T2",
+    "T3",
+    "T4",
+    "T6",
+    "T7",
+    "T8",
+    "T9",
+    "T10",
+    "T11",
+    "T12"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "APS",
+   "cube": "S_BOAPS_44_000621",
+   "name": "Intermediación de Corredores de Reaseguro",
+   "db_code": "DB_BO_000004",
+   "reports": [
+    "D_BO_000000447_19",
+    "D_BO_000000447_20",
+    "D_BO_000000447_21",
+    "D_BO_000000447_22",
+    "D_BO_000000447_23",
+    "D_BO_000000447_24"
+   ],
+   "report_name": "(6 reportes, uno por corredor)",
+   "csv_path": "253",
+   "status": "Analizado",
+   "transforms": [
+    "T1",
+    "T3",
+    "T4",
+    "T7",
+    "T8",
+    "T9",
+    "T10",
+    "T12"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "APS",
+   "cube": "S_BOSPVS46_000251",
+   "name": "Producción y Siniestros por Modalidad y Ramo",
+   "db_code": "DB_BO_000005",
+   "reports": [
+    "D_BO_000000447_25"
+   ],
+   "report_name": "Producción y Siniestros por Modalidad y Ramo (nacional)",
+   "csv_path": "207",
+   "status": "Analizado",
+   "transforms": [
+    "T1",
+    "T4",
+    "T7",
+    "T8",
+    "T9",
+    "T10",
+    "T12",
+    "T13"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "APS",
+   "cube": "S_BOSPVS66_000253",
+   "name": "Producción/Siniestros Directos por Modalidad y Ramo",
+   "db_code": "DB_BO_000006",
+   "reports": [
+    "D_BO_000000447_26",
+    "D_BO_000000447_27"
+   ],
+   "report_name": "(2 reportes, Producción y Siniestros)",
+   "csv_path": "182",
+   "status": "Analizado",
+   "transforms": [
+    "T1",
+    "T3",
+    "T4",
+    "T7",
+    "T8",
+    "T9",
+    "T10",
+    "T11",
+    "T12"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "APS",
+   "cube": "S_BOSPVS66_000254",
+   "name": "Producción y Siniestros por Modalidad y Ramo y Compañía",
+   "db_code": "DB_BO_000007",
+   "reports": [
+    "D_BO_000000447_28",
+    "D_BO_000000447_29",
+    "D_BO_000000447_30",
+    "D_BO_000000447_31",
+    "D_BO_000000447_32",
+    "D_BO_000000447_33",
+    "D_BO_000000447_34",
+    "D_BO_000000447_35",
+    "D_BO_000000447_36",
+    "D_BO_000000447_37",
+    "D_BO_000000447_38",
+    "D_BO_000000447_39",
+    "D_BO_000000447_40",
+    "D_BO_000000447_41",
+    "D_BO_000000447_42",
+    "D_BO_000000447_43",
+    "D_BO_000000447_44",
+    "D_BO_000000447_45",
+    "D_BO_000000447_46"
+   ],
+   "report_name": "(19 reportes, uno por compañía)",
+   "csv_path": "205",
+   "status": "Analizado",
+   "transforms": [
+    "T1",
+    "T4",
+    "T7",
+    "T8",
+    "T9",
+    "T10",
+    "T12",
+    "T14"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "APS",
+   "cube": "S_BOSPVS66_000260",
+   "name": "Intermediación de Corredores de Seguros por Entidad Aseguradora",
+   "db_code": "DB_BO_000008",
+   "reports": [
+    "D_BO_000000447_47"
+   ],
+   "report_name": "Intermediación de Corredores de Seguros por Entidad Aseguradora",
+   "csv_path": "189",
+   "status": "Analizado",
+   "transforms": [
+    "T3",
+    "T4",
+    "T7",
+    "T8",
+    "T9",
+    "T10",
+    "T12"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "APS",
+   "cube": "S_BOSPVS66_000261",
+   "name": "Intermediación de Corredores de Seguros por Modalidad y Ramo",
+   "db_code": "DB_BO_000009",
+   "reports": [
+    "D_BO_000000447_48",
+    "D_BO_000000447_49"
+   ],
+   "report_name": "(2 reportes)",
+   "csv_path": "186",
+   "status": "Analizado",
+   "transforms": [
+    "T3",
+    "T4",
+    "T7",
+    "T8",
+    "T9",
+    "T10",
+    "T12"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "APS",
+   "cube": "SPIM_0166_PSMR",
+   "name": "Producción y Siniestros por Modalidad y Ramo",
+   "db_code": "DB_BO_000010",
+   "reports": [
+    "D_BO_000000447_50"
+   ],
+   "report_name": "Producción y Siniestros por Modalidad y Ramo",
+   "csv_path": "188",
+   "status": "Pendiente",
+   "transforms": [],
+   "observations": ""
+  },
+  {
+   "fuente": "APS",
+   "cube": "SPIM_0170_PSCS",
+   "name": "Producción y Siniestros por Tipo de Seguros y Compañía - Detallado (Acumulados)",
+   "db_code": "DB_BO_000011",
+   "reports": [
+    "D_BO_000000447_51",
+    "D_BO_000000447_52"
+   ],
+   "report_name": "(2 reportes: Generales y Fianzas / Personas)",
+   "csv_path": "169",
+   "status": "Analizado",
+   "transforms": [
+    "T3",
+    "T4",
+    "T7",
+    "T9",
+    "T10",
+    "T12",
+    "T16"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "APS",
+   "cube": "SPIM_0201_BGCSGF",
+   "name": "Balance General Entidades de Seguros Generales y Fianzas",
+   "db_code": "DB_BO_000012",
+   "reports": [
+    "D_BO_000000447_53"
+   ],
+   "report_name": "Balance General Entidades de Seguros Generales y Fianzas",
+   "csv_path": "172",
+   "status": "Analizado",
+   "transforms": [
+    "T3",
+    "T4",
+    "T7",
+    "T8",
+    "T9",
+    "T10",
+    "T12"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "APS",
+   "cube": "SPIM_0202_ERCSGF",
+   "name": "Estado de Resultados Entidades de Seguros Generales y Fianzas",
+   "db_code": "DB_BO_000013",
+   "reports": [
+    "D_BO_000000447_54"
+   ],
+   "report_name": "Estado de Resultados Entidades de Seguros Generales y Fianzas",
+   "csv_path": "185",
+   "status": "Analizado",
+   "transforms": [
+    "T3",
+    "T4",
+    "T7",
+    "T8",
+    "T9",
+    "T10",
+    "T12",
+    "T16"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "APS",
+   "cube": "SPIM_0203_BGCSP",
+   "name": "Balance General Entidades de Seguros de Personas",
+   "db_code": "DB_BO_000014",
+   "reports": [
+    "D_BO_000000447_55"
+   ],
+   "report_name": "Balance General Entidades de Seguros de Personas",
+   "csv_path": "206",
+   "status": "Analizado",
+   "transforms": [
+    "T3",
+    "T4",
+    "T7",
+    "T8",
+    "T9",
+    "T10",
+    "T12"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "APS",
+   "cube": "SPIM_0204_ERCSP",
+   "name": "Estado de Resultados Entidades de Seguros de Personas",
+   "db_code": "DB_BO_000015",
+   "reports": [
+    "D_BO_000000447_56"
+   ],
+   "report_name": "Estado de Resultados Entidades de Seguros de Personas",
+   "csv_path": "203",
+   "status": "Analizado",
+   "transforms": [
+    "T3",
+    "T4",
+    "T7",
+    "T8",
+    "T9",
+    "T10",
+    "T12",
+    "T16"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "APS",
+   "cube": "S_BOAPS_66_000655; SPIM_0027_VS",
+   "name": "Penetración del SOAT a Nivel Nacional Por Departamento",
+   "db_code": ".",
+   "reports": [
+    "D_BO_000000259_01"
+   ],
+   "report_name": "Penetración del SOAT a Nivel Nacional Por Departamento",
+   "csv_path": "179,164",
+   "status": "Pendiente",
+   "transforms": [],
+   "observations": ""
+  },
+  {
+   "fuente": "ADA",
+   "cube": "S_BOADA_11_000730",
+   "name": "Precios Referenciales del Pollo",
+   "db_code": "DB_BO_000017",
+   "reports": [
+    "D_BO_000000462_01"
+   ],
+   "report_name": "Precios Referenciales del Pollo",
+   "csv_path": "246",
+   "status": "Analizado",
+   "transforms": [
+    "T1",
+    "T2",
+    "T4",
+    "T7",
+    "T8",
+    "T9",
+    "T10",
+    "T15"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "ADUANA",
+   "cube": "S_BO_AN_44_000344",
+   "name": "Recaudación Ordinaria Según Impuesto",
+   "db_code": "DB_BO_000019",
+   "reports": [
+    "D_BO_000000012_01"
+   ],
+   "report_name": "Recaudación Ordinaria Según Impuesto",
+   "csv_path": "194",
+   "status": "Analizado",
+   "transforms": [
+    "T2",
+    "T4",
+    "T7",
+    "T10",
+    "T12"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "ADUANA",
+   "cube": "S_BO_AN_44_000345",
+   "name": "Recaudación Ordinaria Según Tipo de Pago",
+   "db_code": "DB_BO_000020",
+   "reports": [
+    "D_BO_000000012_02"
+   ],
+   "report_name": "Recaudación Ordinaria Según Tipo de Pago",
+   "csv_path": "(sin CSV informado)",
+   "status": "Pendiente",
+   "transforms": [],
+   "observations": ""
+  },
+  {
+   "fuente": "ADUANA",
+   "cube": "S_BO_AN_44_000346",
+   "name": "Recaudación Ordinaria Según Impuesto",
+   "db_code": "DB_BO_000021",
+   "reports": [
+    "D_BO_000000012_03"
+   ],
+   "report_name": "Recaudación Ordinaria Según Impuesto",
+   "csv_path": "269",
+   "status": "Analizado",
+   "transforms": [
+    "T2",
+    "T3",
+    "T4",
+    "T7",
+    "T10",
+    "T12"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "ADUANA",
+   "cube": "S_BO_AN_44_000347",
+   "name": "Recaudación Liberada Según Acuerdo Preferencial y Disposición Liberatoria",
+   "db_code": "DB_BO_000022",
+   "reports": [
+    "D_BO_000000012_04"
+   ],
+   "report_name": "Recaudación Liberada Según Acuerdo Preferencial y Disposición Liberatoria",
+   "csv_path": "228",
+   "status": "Analizado",
+   "transforms": [
+    "T2",
+    "T3",
+    "T4",
+    "T7",
+    "T10",
+    "T12",
+    "T16"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "ADUANA",
+   "cube": "S_BO_AN_44_000348",
+   "name": "Recaudación Ordinaria Según Departamento",
+   "db_code": "DB_BO_000023",
+   "reports": [
+    "D_BO_000000012_05"
+   ],
+   "report_name": "Recaudación Ordinaria Según Departamento",
+   "csv_path": "270",
+   "status": "Analizado",
+   "transforms": [
+    "T2",
+    "T3",
+    "T4",
+    "T7",
+    "T10",
+    "T12"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "ADUANA",
+   "cube": "S_BO_AN_44_000349",
+   "name": "Recaudación Ordinaria Según Gerencia Regional y Administración de Aduana",
+   "db_code": "DB_BO_000024",
+   "reports": [
+    "D_BO_000000012_06"
+   ],
+   "report_name": "Recaudación Ordinaria Según Gerencia Regional y Administración de Aduana",
+   "csv_path": "248",
+   "status": "Analizado",
+   "transforms": [
+    "T2",
+    "T3",
+    "T4",
+    "T7",
+    "T10",
+    "T12",
+    "T16"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "ADUANA",
+   "cube": "S_BO_AN_44_000350",
+   "name": "Recaudación Ordinaria Según Tipo de Administración Aduanera",
+   "db_code": "DB_BO_000025",
+   "reports": [
+    "D_BO_000000012_07"
+   ],
+   "report_name": "Recaudación Ordinaria Según Tipo de Administración Aduanera",
+   "csv_path": "252",
+   "status": "Analizado",
+   "transforms": [
+    "T2",
+    "T3",
+    "T4",
+    "T7",
+    "T10",
+    "T12",
+    "T16"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "ADUANA",
+   "cube": "S_BO_AN_44_000351",
+   "name": "Recaudación por Importación Según Principal Capítulo de la NANDINA",
+   "db_code": "DB_BO_000026",
+   "reports": [
+    "D_BO_000000012_08"
+   ],
+   "report_name": "Recaudación por Importación Según Principal Capítulo de la NANDINA",
+   "csv_path": "250",
+   "status": "Analizado",
+   "transforms": [
+    "T2",
+    "T3",
+    "T4",
+    "T7",
+    "T8",
+    "T10",
+    "T12"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "BBV",
+   "cube": "S_BOBBV_11_000581",
+   "name": "Fondos de Inversión Cartera Participantes y Tasas de Rendimiento",
+   "db_code": "DB_BO_000027",
+   "reports": [
+    "D_BO_000000481_01"
+   ],
+   "report_name": "Fondos de Inversión Cartera Participantes y Tasas de Rendimiento",
+   "csv_path": "349",
+   "status": "Analizado",
+   "transforms": [
+    "T1",
+    "T2",
+    "T3",
+    "T4",
+    "T7",
+    "T9",
+    "T10",
+    "T12"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "BBV",
+   "cube": "S_BOBBV_11_000582",
+   "name": "Acciones Inscritas en Bolsa",
+   "db_code": "DB_BO_000028",
+   "reports": [
+    "D_BO_000000481_02"
+   ],
+   "report_name": "Acciones Inscritas en Bolsa",
+   "csv_path": "350",
+   "status": "Analizado",
+   "transforms": [
+    "T1",
+    "T4",
+    "T7",
+    "T9",
+    "T10"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "BBV",
+   "cube": "S_BOBBV_11_000583",
+   "name": "Tasas de Rendimiento Rango de Plazos en Días",
+   "db_code": "DB_BO_000029",
+   "reports": [
+    "D_BO_000000481_03",
+    "D_BO_000000481_04"
+   ],
+   "report_name": "(2 reportes: Compra Venta / Reporte)",
+   "csv_path": "346",
+   "status": "Analizado",
+   "transforms": [
+    "T1",
+    "T3",
+    "T7",
+    "T9",
+    "T10",
+    "T16"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "BBV",
+   "cube": "S_BOBBV_12_000367",
+   "name": "Montos Negociados en Bolsa - Resumen Diario",
+   "db_code": "DB_BO_000030",
+   "reports": [
+    "D_BO_000000481_05"
+   ],
+   "report_name": "Montos Negociados en Bolsa - Resumen Diario",
+   "csv_path": "306",
+   "status": "Analizado",
+   "transforms": [
+    "T1",
+    "T2",
+    "T3",
+    "T4",
+    "T7",
+    "T8",
+    "T9",
+    "T10",
+    "T16"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "BBV",
+   "cube": "S_BOBBV_12_000368",
+   "name": "Montos Negociados en Bolsa - Resumen Mensual/Anual",
+   "db_code": "DB_BO_000031",
+   "reports": [
+    "D_BO_000000481_06",
+    "D_BO_000000481_07"
+   ],
+   "report_name": "(2 reportes: Mensual / Anual)",
+   "csv_path": "307",
+   "status": "Analizado",
+   "transforms": [
+    "T1",
+    "T3",
+    "T4",
+    "T7",
+    "T10"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "BBV",
+   "cube": "S_BOBBV_44_000413",
+   "name": "Montos Negociados en Bolsa Consolidado",
+   "db_code": "DB_BO_000032",
+   "reports": [
+    "D_BO_000000253_01"
+   ],
+   "report_name": "Montos Negociados en Bolsa Consolidado",
+   "csv_path": "344",
+   "status": "Pendiente",
+   "transforms": [],
+   "observations": ""
+  },
+  {
+   "fuente": "BCB",
+   "cube": "S_BOBCB_22_000687",
+   "name": "Resultado de Subasta Bonos - BCB",
+   "db_code": "DB_BO_000036",
+   "reports": [
+    "D_BO_000000038_01"
+   ],
+   "report_name": "Resultado de Subasta Bonos - BCB",
+   "csv_path": "417",
+   "status": "Analizado",
+   "transforms": [
+    "T1",
+    "T2",
+    "T3",
+    "T4",
+    "T5",
+    "T7",
+    "T9",
+    "T10",
+    "T12",
+    "T15"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "BOLCEREALES",
+   "cube": "S_ARBCER11_000609",
+   "name": "Precios Índices y/o FOB Mínimos (Ministerio de Agroindustria)",
+   "db_code": "DB_BO_000038",
+   "reports": [
+    "D_BO_000000042_01"
+   ],
+   "report_name": "Precios Índices y/o FOB Mínimos, en US$/tonelada",
+   "csv_path": "316",
+   "status": "Analizado",
+   "transforms": [
+    "T1",
+    "T4",
+    "T7",
+    "T9",
+    "T10",
+    "T14",
+    "T16"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "MDRyT",
+   "cube": "S_BOMDRT11_000610",
+   "name": "Precio Mayorista. Prod. Agropecuarios",
+   "db_code": "DB_BO_000041",
+   "reports": [
+    "D_BO_000000014_01"
+   ],
+   "report_name": "Precio Mayorista. Prod. Agropecuarios",
+   "csv_path": "509",
+   "status": "Analizado",
+   "transforms": [
+    "T1",
+    "T4",
+    "T7",
+    "T9",
+    "T16"
+   ],
+   "observations": "Anomalía: en 'Manga Manzana Importado', el valor 562.5 aparece bajo Cochabamba en la fuente, pero bajo La Paz en el CSV final (Oruro=575 sí coincide en ambos lados). Parece error de etiquetado de departamento en el proceso — reportar, no replicar."
+  },
+  {
+   "fuente": "MHE",
+   "cube": "S_BOMHE_12_000469",
+   "name": "Precios Internacionales de Hidrocarburos",
+   "db_code": "DB_BO_000042",
+   "reports": [
+    "D_BO_000000025_01"
+   ],
+   "report_name": "Precios Internacionales de Hidrocarburos",
+   "csv_path": "385",
+   "status": "Analizado",
+   "transforms": [
+    "T1",
+    "T3",
+    "T4",
+    "T7",
+    "T8",
+    "T10",
+    "T15"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "MHE",
+   "cube": "S_BOMHE_44_000714",
+   "name": "Precios de Gas Natural en el Mercado Interno (/Mpc)",
+   "db_code": "DB_BO_000044",
+   "reports": [
+    "D_BO_000000025_03"
+   ],
+   "report_name": "Precios de Gas Natural en el Mercado Interno (/Mpc)",
+   "csv_path": "421",
+   "status": "Analizado",
+   "transforms": [
+    "T3",
+    "T4",
+    "T7",
+    "T8",
+    "T10",
+    "T15",
+    "T16"
+   ],
+   "observations": "Anomalía: para Enero 2025, Sector Distribución, los 7 boletines fuente disponibles coinciden todos en 0,9796, pero el CSV final trae 0,9797 (un dígito distinto). Reportar, no replicar."
+  },
+  {
+   "fuente": "MULTIPLES",
+   "cube": "S_MUMUL_11_000684",
+   "name": "Tasas de Interés Diarios Euribor / Prime Rate",
+   "db_code": "DB_BO_000045",
+   "reports": [
+    "D_BO_000000496_01",
+    "D_BO_000000497_01"
+   ],
+   "report_name": "(2 reportes: Euribor / Prime Rate US$)",
+   "csv_path": "237",
+   "status": "Analizado",
+   "transforms": [
+    "T1",
+    "T3",
+    "T7",
+    "T8",
+    "T9",
+    "T16"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "MMYM",
+   "cube": "S_BOMMYM44_000667",
+   "name": "Cotización de Minerales",
+   "db_code": "DB_BO_000046",
+   "reports": [
+    "D_BO_000000490_01"
+   ],
+   "report_name": "Cotización de Minerales",
+   "csv_path": "143",
+   "status": "Pendiente",
+   "transforms": [],
+   "observations": ""
+  },
+  {
+   "fuente": "FINRURAL",
+   "cube": "S_BOFINR44_000394",
+   "name": "Clasificación de Cartera por Destino del Crédito - IFD",
+   "db_code": "DB_BO_000050",
+   "reports": [
+    "D_BO_000000280_03"
+   ],
+   "report_name": "Clasificación de Cartera por Destino del Crédito - IFD",
+   "csv_path": "193",
+   "status": "Analizado",
+   "transforms": [
+    "T3",
+    "T4",
+    "T7",
+    "T8",
+    "T9",
+    "T10",
+    "T12"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "FINRURAL",
+   "cube": "S_BOFINR44_000396",
+   "name": "Estratificación de Cartera por Monto del Crédito - IFD",
+   "db_code": "DB_BO_000051",
+   "reports": [
+    "D_BO_000000280_04"
+   ],
+   "report_name": "Estratificación de Cartera por Monto del Crédito - IFD",
+   "csv_path": "192",
+   "status": "Analizado",
+   "transforms": [
+    "T3",
+    "T4",
+    "T7",
+    "T8",
+    "T9",
+    "T10",
+    "T12",
+    "T16"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "FINRURAL",
+   "cube": "S_BOFINR44_000433",
+   "name": "Cobertura de la Red de Puntos de Atención y Empleados - IFD",
+   "db_code": "DB_BO_000052",
+   "reports": [
+    "D_BO_000000280_05",
+    "D_BO_000000280_06"
+   ],
+   "report_name": "(2 reportes)",
+   "csv_path": "187",
+   "status": "Analizado",
+   "transforms": [
+    "T3",
+    "T7",
+    "T8",
+    "T9",
+    "T10",
+    "T12",
+    "T16"
+   ],
+   "observations": "El CSV tiene DOS columnas llamadas 'Empleados' (encabezado duplicado/erróneo): la primera es en realidad 'Puntos de Atención' y la segunda sí es 'Personal' (confirmado numérico). Además, el archivo fuente '_06' (desglose por Departamento) no tiene columna Departamento en este csv 187 — no está claro si pertenece a otro cubo/csv; confirmar con el cliente."
+  },
+  {
+   "fuente": "FINRURAL",
+   "cube": "S_BOFINR44_000435",
+   "name": "Tasas de Interés según Moneda y Tipo de Crédito - IFD",
+   "db_code": "DB_BO_000054",
+   "reports": [
+    "D_BO_000000280_07",
+    "D_BO_000000280_08"
+   ],
+   "report_name": "(2 reportes)",
+   "csv_path": "348",
+   "status": "Analizado",
+   "transforms": [
+    "T2",
+    "T3",
+    "T5",
+    "T7",
+    "T9",
+    "T10"
+   ],
+   "observations": "Anomalía (CIDRE, MN, los 3 meses recibidos: Ene/Feb/Mar 2026): en los Excel fuente, la categoría \"Microcredito Agropecuario\" aparece DOS VECES para CIDRE con el mismo nombre exacto pero valores distintos (10.00%/17.00% y 11.50%/11.50%). El CSV final sí las distingue: la de 11.50%/11.50% queda como \"Microcrédito Agropecuario\" y la de 10.00%/17.00% se renombra a \"Crédito Empresarial Agropecuario\" — un tipo de crédito que no existe como tal en el Excel fuente. No hay ninguna columna en el fuente que permita decidir cuál fila es cuál (mismo nv1, mismo nv4=Cidre); solo se puede inferir por el ORDEN de aparición en el archivo (1ra ocurrencia -> Crédito Empresarial Agropecuario, 2da ocurrencia -> Microcrédito Agropecuario), heurística no verificada. Reportar al equipo / revisar el PDF original de CIDRE antes de reproducir este criterio en otros meses."
+  },
+  {
+   "fuente": "FINRURAL",
+   "cube": "S_BOFINR44_00387",
+   "name": "Indicadores Financieros - IFD",
+   "db_code": "DB_BO_000055",
+   "reports": [
+    "D_BO_000000280_09"
+   ],
+   "report_name": "Indicadores Financieros - IFD",
+   "csv_path": "247",
+   "status": "Analizado",
+   "transforms": [
+    "T3",
+    "T7",
+    "T9",
+    "T10",
+    "T16"
+   ],
+   "observations": "Anomalía Febrero 2026 (no se repite en Ene/Mar/Abr): 3 celdas del CSV final quedan en 0.00% cuando la fuente trae un valor real (CRECER e Int.Penales Cartera V.T.+Ejec.T.=5.94%->0.00%; PROMUJER mismo indicador=0.18%->0.00%; CRECER Ingreso Financiero Promedio en Activos Productivos... =18.92%->0.00%, dentro de Cálculo Spread Efectivo). Ver detalle en hoja Índice. Además, dos etiquetas de Indicador Nv2 dentro de \"Cálculo Spread Efectivo\" llegan truncadas/con espacio perdido de forma consistente en todo el histórico (no es error puntual, es así desde siempre en este cubo) — reportar como posible límite de longitud de campo en el catálogo de indicadores, no corregir sin confirmar con el equipo."
+  },
+  {
+   "fuente": "FINRURAL",
+   "cube": "S_BOFINR44_00388",
+   "name": "Calificación de Cartera por Institución - IFD",
+   "db_code": "DB_BO_000056",
+   "reports": [
+    "D_BO_000000280_10"
+   ],
+   "report_name": "Calificación de Cartera por Institución - IFD",
+   "csv_path": "190",
+   "status": "Analizado",
+   "transforms": [
+    "T3",
+    "T4",
+    "T7",
+    "T9",
+    "T10",
+    "T12"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "FINRURAL",
+   "cube": "S_BOFINR44_00389",
+   "name": "Distribución de Cartera por Tipo de Crédito - IFD",
+   "db_code": "DB_BO_000057",
+   "reports": [
+    "D_BO_000000280_11"
+   ],
+   "report_name": "Distribución de Cartera por Tipo de Crédito - IFD",
+   "csv_path": "223",
+   "status": "Analizado",
+   "transforms": [
+    "T1",
+    "T3",
+    "T4",
+    "T7",
+    "T9",
+    "T10",
+    "T12"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "FINRURAL",
+   "cube": "SPIM_15001_ECI",
+   "name": "Estado de Cartera por Institución y Zona - IFD",
+   "db_code": "DB_BO_000058",
+   "reports": [
+    "D_BO_000000280_12"
+   ],
+   "report_name": "Estado de Cartera por Institución y Zona - IFD",
+   "csv_path": "167",
+   "status": "Analizado",
+   "transforms": [
+    "T3",
+    "T4",
+    "T7",
+    "T9",
+    "T10",
+    "T16"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "FINRURAL",
+   "cube": "SPIM_15002_NCI",
+   "name": "Número de Clientes por Institución y Departamento - IFD 01",
+   "db_code": "DB_BO_000059",
+   "reports": [
+    "D_BO_000000280_13"
+   ],
+   "report_name": "Número de Clientes por Institución y Departamento - IFD 01",
+   "csv_path": "166",
+   "status": "Analizado",
+   "transforms": [
+    "T3",
+    "T7",
+    "T9",
+    "T10",
+    "T16"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "FINRURAL",
+   "cube": "SPIM_15003_ECD",
+   "name": "Estado de Cartera por Departamentos y Zonas - IFD",
+   "db_code": "DB_BO_000060",
+   "reports": [
+    "D_BO_000000280_14"
+   ],
+   "report_name": "Estado de Cartera por Departamentos y Zonas - IFD",
+   "csv_path": "210",
+   "status": "Analizado",
+   "transforms": [
+    "T3",
+    "T4",
+    "T7",
+    "T9",
+    "T10",
+    "T12"
+   ],
+   "observations": ""
+  },
+  {
+   "fuente": "FINRURAL",
+   "cube": "SPIM_15004_NCD",
+   "name": "Número de Clientes por Institución y Departamento - IFD 02",
+   "db_code": "DB_BO_000061",
+   "reports": [
+    "D_BO_000000280_15"
+   ],
+   "report_name": "Número de Clientes por Institución y Departamento - IFD 02",
+   "csv_path": "168",
+   "status": "Analizado",
+   "transforms": [
+    "T3",
+    "T7",
+    "T8",
+    "T9",
+    "T10"
+   ],
+   "observations": "Anomalía real (no replicar): el CSV final trae una tercera categoría de 'Género' llamada 'Empresa' para TODAS las combinaciones Departamento×Área×Mes (54 filas en Ene-Mar 2026), pero con Cantidad=NaN en el 100% de los casos — no existe ningún dato equivalente en el Excel fuente (que solo trae Hombres/Mujeres/Total Clientes). Parece un artefacto estructural del pipeline (categoría de un catálogo fijo de Género que en este cubo nunca tiene valor), no un error puntual. Además, T8 real: 'Potosi' (sin tilde, en la fuente) -> 'Potosí' (con tilde, en el resultado)."
+  }
+ ],
+ "transforms": {
+  "T1": {
+   "code": "T1",
+   "title": "T1 — Renombramiento (de columna o de valor)",
+   "definition": "El nombre de una columna, o un valor puntual, cambia de forma directa (1 a 1), sin necesitar un catálogo de equivalencias de negocio.",
+   "requirements": [
+    "El dato de cada fila es idéntico en origen y destino — solo cambia el nombre o la forma.",
+    "El cambio NO requiere decidir una equivalencia de negocio (si la requiere, es T9, no T1)."
+   ]
+  },
+  "T2": {
+   "code": "T2",
+   "title": "T2 — Reestructuración de columnas (pivot)",
+   "definition": "La fuente trae los datos en formato largo (una columna 'categoría' y otra 'valor'); el resultado convierte cada categoría en su propia columna (formato ancho).",
+   "requirements": [
+    "Existe una columna que indica 'qué tipo de dato es' y otra con 'el valor', para la misma llave (entidad+fecha, etc.).",
+    "Cada categoría distinta se convierte en una columna nueva en el destino.",
+    "Si falta una categoría para una llave dada, la columna queda vacía — no se inventa el dato."
+   ]
+  },
+  "T3": {
+   "code": "T3",
+   "title": "T3 — Unión de tablas (merge y concatenación)",
+   "definition": "Se combinan 2 o más archivos: por llave común (merge, agrega columnas) o apilando archivos con la misma estructura (concatenación, agrega filas).",
+   "requirements": [
+    "Concatenación: todos los archivos a apilar comparten la misma estructura de columnas.",
+    "Merge: existe una llave común entre archivos, sin duplicados ni filas huérfanas.",
+    "Si hay varias ediciones históricas del mismo periodo, definir y documentar cuál edición prevalece."
+   ]
+  },
+  "T4": {
+   "code": "T4",
+   "title": "T4 — Conversión de moneda",
+   "definition": "Una columna del resultado se calcula multiplicando o dividiendo un monto por un tipo de cambio, para expresarlo en otra moneda.",
+   "requirements": [
+    "Confirmar la moneda real de origen leyendo el título/unidad declarada — no asumirla.",
+    "Confirmar con 3+ ejemplos reales el tipo de cambio exacto y la dirección (multiplicar o dividir).",
+    "Verificar si el tipo de cambio cambia según la fecha (régimen anual, o incluso diario).",
+    "Si hay 3+ monedas/unidades, verificar cada tasa de conversión por separado (triangulación)."
+   ]
+  },
+  "T5": {
+   "code": "T5",
+   "title": "T5 — Cálculo de un nuevo dato mediante operaciones entre datos existentes",
+   "definition": "Una columna del resultado se calcula con una operación simple (matemática o de fecha) sobre uno o más valores que sí existen en la fuente. No es conversión de moneda (eso es T4).",
+   "requirements": [
+    "La columna destino no existe literalmente en ningún archivo fuente.",
+    "Se reproduce exacto con +, −, ×, ÷ sobre números, o un desplazamiento fijo de días sobre una fecha.",
+    "Se descartó que sea una conversión de moneda (T4).",
+    "Confirmado con varios ejemplos reales — 5 o más si es un desplazamiento de fecha."
+   ]
+  },
+  "T6": {
+   "code": "T6",
+   "title": "T6 — Desacumulación (de valor acumulado a valor por periodo)",
+   "definition": "La fuente reporta un valor acumulado desde el inicio del ciclo; el resultado necesita el valor de cada sub-periodo, restando el acumulado del periodo anterior.",
+   "requirements": [
+    "El mismo dato, dentro de un ciclo, solo crece o se mantiene en la fuente (nunca baja).",
+    "Fórmula: valor del periodo = acumulado actual − acumulado anterior (primer periodo = igual al acumulado).",
+    "Confirmado con 3 o más periodos reales, no solo uno."
+   ]
+  },
+  "T7": {
+   "code": "T7",
+   "title": "T7 — Descomposición de fecha",
+   "definition": "Una sola columna de fecha en la fuente se separa en dos o más columnas (Año / Mes / Día) en el resultado.",
+   "requirements": [
+    "Confirmar el nivel de detalle de la fecha origen (año, año-mes, o fecha completa).",
+    "Confirmar el nivel de detalle que pide el destino.",
+    "Si el mes va en letras, confirmar idioma, mayúsculas y forma exacta (abreviado o completo)."
+   ]
+  },
+  "T8": {
+   "code": "T8",
+   "title": "T8 — Normalización de texto (limpieza de forma, sin cambiar el significado)",
+   "definition": "Un mismo valor aparece escrito de más de una forma en la fuente (mayúsculas, tildes, espacios); el resultado lo deja siempre en una sola forma estándar.",
+   "requirements": [
+    "El texto origen y destino, leídos en voz alta, dicen lo mismo (si no, es un posible error de datos, no T8).",
+    "La convención exacta se confirma por reporte — no asumir que es igual entre reportes del mismo proyecto.",
+    "Revisar también espacios sobrantes al inicio/final del texto (trim), no solo mayúsculas/tildes."
+   ]
+  },
+  "T9": {
+   "code": "T9",
+   "title": "T9 — Diccionario de negocio (recodificación de nombres o códigos)",
+   "definition": "Un valor existente se reemplaza por su equivalente de un catálogo de negocio (abreviatura expandida, código traducido, nombre comercial). Requiere un diccionario, no es solo limpieza de forma (T8).",
+   "requirements": [
+    "El cambio NO es solo de mayúsculas o tildes (si lo es, es T8, no T9).",
+    "Conseguir el catálogo completo de equivalencias — no asumir un patrón a partir de 2-3 ejemplos.",
+    "Verificar cada equivalencia comparando montos reales entre fuente y destino, no solo el nombre/código.",
+    "Documentar excepciones y, si hay inconsistencias entre fuentes, reportarlas para decisión del equipo."
+   ]
+  },
+  "T10": {
+   "code": "T10",
+   "title": "T10 — Eliminación de columnas o de registros completos",
+   "definition": "Se descartan columnas sin valor analítico (metadatos, IDs) y/o filas completas (totales, pruebas, duplicados, vacías).",
+   "requirements": [
+    "Comparar el número de columnas y de filas entre fuente y destino.",
+    "Confirmar que las columnas descartadas son metadatos técnicos, IDs o campos sin valor analítico.",
+    "Confirmar que las filas descartadas son subtotales, pruebas, duplicados o filas vacías."
+   ]
+  },
+  "T11": {
+   "code": "T11",
+   "title": "T11 — Columna nueva creada por combinación de dos fuentes",
+   "definition": "Una columna del resultado no existe en ningún archivo fuente por separado — solo aparece al cruzar 2 o más archivos (relacionada con T3, aquí el foco es la columna nueva).",
+   "requirements": [
+    "Tomar un solo archivo fuente y confirmar que la columna destino NO existe ahí.",
+    "Confirmar que solo aparece al cruzar ese archivo con otro.",
+    "Documentar de qué archivo(s) proviene cada parte del dato y con qué llave se cruzan."
+   ]
+  },
+  "T12": {
+   "code": "T12",
+   "title": "T12 — Conversión de texto numérico con separador de miles a número (escala variable)",
+   "definition": "Un número llega como texto con separador de miles (punto o coma); hay que limpiarlo y multiplicarlo por la escala que declara el reporte (x1, x1,000, x1,000,000).",
+   "requirements": [
+    "Confirmar el símbolo separador de miles de ESE reporte — no asumirlo por costumbre.",
+    "Leer la unidad declarada en el propio reporte para determinar la escala.",
+    "Confirmar la escala con al menos un ejemplo numérico real antes de aplicarla a todo el archivo."
+   ]
+  },
+  "T13": {
+   "code": "T13",
+   "title": "T13 — Reclasificación de varios \"hechos\" en una columna categórica (Componente)",
+   "definition": "Varias filas de 'hechos' de la fuente (directo/aceptado/cedido) se reparten en una columna categórica nueva; los totales derivados se descartan; algún componente puede invertir signo.",
+   "requirements": [
+    "Identificar cuáles 'hechos' de la fuente son solo la suma de los demás (para descartarlos con seguridad).",
+    "Confirmar qué componentes base pasan a ser categorías de la columna nueva.",
+    "Verificar si algún componente cambia de signo, comparando varios ejemplos reales."
+   ]
+  },
+  "T14": {
+   "code": "T14",
+   "title": "T14 — Selección de un \"hecho\" específico entre varios calculados, descartando el resto",
+   "definition": "De varios 'hechos' calculados para la misma entidad, el resultado elige una sola fila y descarta todas las demás (sin crear columna categórica, a diferencia de T13).",
+   "requirements": [
+    "Identificar todos los 'hechos' que trae la fuente para la misma entidad.",
+    "Comparar el valor destino contra CADA hecho, no solo el más obvio.",
+    "Confirmar con varios ejemplos reales cuál hecho es el que realmente se usa."
+   ]
+  },
+  "T15": {
+   "code": "T15",
+   "title": "T15 — Conversión de coma decimal a punto decimal",
+   "definition": "Un número llega como texto usando COMA como separador decimal (convención española/boliviana); se reemplaza por punto, sin aplicar ninguna escala.",
+   "requirements": [
+    "Confirmar que es un número pequeño, sin agrupación de miles cada 3 dígitos (si no, sospechar T12).",
+    "Reemplazar la coma por un punto decimal, sin multiplicar por nada.",
+    "Confirmar contra el resultado final que el valor coincide leyendo la coma como punto."
+   ]
+  },
+  "T16": {
+   "code": "T16",
+   "title": "T16 — Enriquecimiento con código y/o jerarquía mediante catálogo de negocio",
+   "definition": "Se agregan columnas nuevas (código o jerarquía) que no existen en la fuente por fila, obtenidas de un catálogo de negocio externo. No se reemplaza nada (a diferencia de T9).",
+   "requirements": [
+    "Confirmar que la columna nueva no existe en la fuente bajo ningún nombre.",
+    "Conseguir el catálogo oficial completo — no inferirlo a partir de pocos ejemplos.",
+    "Verificar varios valores fuente cruzados contra el catálogo y el resultado final."
+   ]
+  }
+ },
+ "applications": [
+  {
+   "t": "T1",
+   "cube_ref": "S_BOAPS_44_000620",
+   "origin": "titulo3",
+   "dest": "Departamento",
+   "detail": "Columna renombrada; el valor no cambia"
+  },
+  {
+   "t": "T1",
+   "cube_ref": "S_BOFINR44_00389",
+   "origin": "nv1 ('Cartera por Entidad: Nivel Urbano/Rural')",
+   "dest": "Área Poblacional ('Área Urbana'/'Área Rural')",
+   "detail": "Rename directo 1 a 1, solo 2 valores"
+  },
+  {
+   "t": "T2",
+   "cube_ref": "S_BOFINR44_000435",
+   "origin": "nv2 ('Interés Mínimo' / 'Interés Máximo')",
+   "dest": "Tasa Menor% / Tasa Mayor%",
+   "detail": "2 filas -> 2 columnas por llave Entidad+Tipo Crédito"
+  },
+  {
+   "t": "T3",
+   "cube_ref": "S_BOAPS_44_000620",
+   "origin": "9 archivos Producción + 9 archivos Siniestros",
+   "dest": "1 fila por Depto+Cía+Ramo+Fecha",
+   "detail": "Concatenación por grupo + merge entre grupos"
+  },
+  {
+   "t": "T3",
+   "cube_ref": "ADUANA (Recaudación Liberada)",
+   "origin": "Boletines mensuales 2000-2026",
+   "dest": "Serie histórica continua",
+   "detail": "Concatenación de decenas de boletines"
+  },
+  {
+   "t": "T3",
+   "cube_ref": "S_BOFINR44_000435",
+   "origin": "Reportes _07 (Bolivianos) + _08 (Dólares) x 3 meses",
+   "dest": "Columna 'Moneda' (MN/ME)",
+   "detail": "Concatenación en 2 niveles: meses y monedas"
+  },
+  {
+   "t": "T3",
+   "cube_ref": "S_BOFINR44_00387",
+   "origin": "Boletines mensuales Ene-Abr 2026",
+   "dest": "Serie continua",
+   "detail": "Concatenación simple de 4 meses"
+  },
+  {
+   "t": "T3",
+   "cube_ref": "S_BOFINR44_00388",
+   "origin": "Boletines mensuales Ene-Abr 2026",
+   "dest": "Serie continua",
+   "detail": "Concatenación simple de 4 meses"
+  },
+  {
+   "t": "T3",
+   "cube_ref": "S_BOFINR44_00389",
+   "origin": "Boletines mensuales Ene-Abr 2026",
+   "dest": "Serie continua",
+   "detail": "Concatenación simple de 4 meses"
+  },
+  {
+   "t": "T3",
+   "cube_ref": "SPIM_15001_ECI",
+   "origin": "Boletines mensuales Ene-Mar 2026",
+   "dest": "Serie continua",
+   "detail": "Concatenación simple de 3 meses"
+  },
+  {
+   "t": "T3",
+   "cube_ref": "SPIM_15002_NCI",
+   "origin": "Boletines mensuales Ene-Mar 2026",
+   "dest": "Serie continua",
+   "detail": "Concatenación simple de 3 meses"
+  },
+  {
+   "t": "T3",
+   "cube_ref": "SPIM_15003_ECD",
+   "origin": "Boletines mensuales Ene-Mar 2026",
+   "dest": "Serie continua",
+   "detail": "Concatenación simple de 3 meses"
+  },
+  {
+   "t": "T3",
+   "cube_ref": "SPIM_15004_NCD",
+   "origin": "Boletines mensuales Ene-Mar 2026",
+   "dest": "Serie continua",
+   "detail": "Concatenación simple de 3 meses"
+  },
+  {
+   "t": "T3",
+   "cube_ref": "S_BOSPVS66_000260",
+   "origin": "Boletines mensuales Abr-May 2024",
+   "dest": "Serie continua",
+   "detail": "Concatenación simple de 2 meses"
+  },
+  {
+   "t": "T3",
+   "cube_ref": "S_BOSPVS66_000261",
+   "origin": "Reportes _48 (Fianzas+Personas) + _49 (Generales+Oblig.+Prepago) x 2 meses",
+   "dest": "Columna 'Tipo de Seguro'",
+   "detail": "Concatenación en 2 niveles: reportes y meses"
+  },
+  {
+   "t": "T3",
+   "cube_ref": "SPIM_0170_PSCS",
+   "origin": "Reportes _51 (Generales+Fianzas) + _52 (Personas) x 3 meses",
+   "dest": "Columna 'Tipo Seguro'",
+   "detail": "Concatenación en 2 niveles: reportes y meses"
+  },
+  {
+   "t": "T3",
+   "cube_ref": "SPIM_0201_BGCSGF",
+   "origin": "Boletines mensuales (Oct/Nov 2025, Abr/May 2026)",
+   "dest": "Serie continua",
+   "detail": "Concatenación simple"
+  },
+  {
+   "t": "T3",
+   "cube_ref": "SPIM_0202_ERCSGF",
+   "origin": "Boletines mensuales (Oct/Nov 2025, Abr/May 2026)",
+   "dest": "Serie continua",
+   "detail": "Concatenación simple"
+  },
+  {
+   "t": "T3",
+   "cube_ref": "SPIM_0203_BGCSP",
+   "origin": "Boletines mensuales (Oct/Nov 2025, Abr/May 2026)",
+   "dest": "Serie continua",
+   "detail": "Concatenación simple"
+  },
+  {
+   "t": "T3",
+   "cube_ref": "SPIM_0204_ERCSP",
+   "origin": "Boletines mensuales (Oct-Dic 2025, Feb 2026)",
+   "dest": "Serie continua",
+   "detail": "Concatenación simple"
+  },
+  {
+   "t": "T4",
+   "cube_ref": "APS (varios cubos de seguros)",
+   "origin": "Producción US$",
+   "dest": "Producción Bs",
+   "detail": "x 6.86, vigente desde ~2012"
+  },
+  {
+   "t": "T4",
+   "cube_ref": "ADA (Precios del Pollo)",
+   "origin": "Precio Bs",
+   "dest": "Precio US$",
+   "detail": "÷ 6.86, dirección inversa"
+  },
+  {
+   "t": "T4",
+   "cube_ref": "ADUANA (Recaudación Liberada)",
+   "origin": "Monto Bs",
+   "dest": "Monto US$",
+   "detail": "÷ 6.86 desde 2012; tasa histórica variable 2000-2011 (6.11 a 8.05)"
+  },
+  {
+   "t": "T4",
+   "cube_ref": "BBV (Fondos de Inversión)",
+   "origin": "Cartera (moneda original)",
+   "dest": "Cartera Bs / US$ / UFV",
+   "detail": "Triangulación a 3 monedas; tasa UFV se actualiza a diario"
+  },
+  {
+   "t": "T4",
+   "cube_ref": "S_BOFINR44_00388",
+   "origin": "Monto Bs (por Categoría de Calificación)",
+   "dest": "Monto US$",
+   "detail": "÷ 6.86, mismo tipo de cambio del proyecto"
+  },
+  {
+   "t": "T4",
+   "cube_ref": "S_BOFINR44_00389",
+   "origin": "Monto Bs (por Tipo de Crédito y Área)",
+   "dest": "Monto US$",
+   "detail": "÷ 6.86, confirmado exacto en 746 filas"
+  },
+  {
+   "t": "T4",
+   "cube_ref": "SPIM_15001_ECI",
+   "origin": "Cartera Bs (por Área y categoría)",
+   "dest": "Cartera US$",
+   "detail": "÷ 6.86, 336/336 filas confirmadas exactas"
+  },
+  {
+   "t": "T4",
+   "cube_ref": "SPIM_15003_ECD",
+   "origin": "Monto Bs (por Departamento y categoría)",
+   "dest": "Monto US$",
+   "detail": "÷ 6.86, 372/372 filas confirmadas exactas"
+  },
+  {
+   "t": "T4",
+   "cube_ref": "S_BOSPVS66_000260",
+   "origin": "valor (USD)",
+   "dest": "Monto Bs / Monto US$",
+   "detail": "Bs = USD x 6.86 (dirección inversa: fuente en USD)"
+  },
+  {
+   "t": "T4",
+   "cube_ref": "S_BOSPVS66_000261",
+   "origin": "valor (USD)",
+   "dest": "Monto Bs / Monto US$",
+   "detail": "Bs = USD x 6.86, 1241/1241 filas confirmadas"
+  },
+  {
+   "t": "T4",
+   "cube_ref": "SPIM_0170_PSCS",
+   "origin": "valor (Miles de USD)",
+   "dest": "Monto Bs / Monto US$",
+   "detail": "Bs = USD x 6.86; escala x1000 aplicada primero (ver T12)"
+  },
+  {
+   "t": "T4",
+   "cube_ref": "SPIM_0201_BGCSGF",
+   "origin": "valor (Miles de Bs)",
+   "dest": "Monto Bs / Monto US$",
+   "detail": "Bs x1000 (T12) y luego US$ = Bs / 6.86"
+  },
+  {
+   "t": "T4",
+   "cube_ref": "SPIM_0202_ERCSGF",
+   "origin": "valor (Miles de Bs)",
+   "dest": "Monto Bs / Monto US$",
+   "detail": "Igual patrón que SPIM_0201_BGCSGF"
+  },
+  {
+   "t": "T4",
+   "cube_ref": "SPIM_0203_BGCSP",
+   "origin": "valor (Miles de Bs)",
+   "dest": "Monto Bs / Monto US$",
+   "detail": "Igual patrón que SPIM_0201_BGCSGF"
+  },
+  {
+   "t": "T4",
+   "cube_ref": "SPIM_0204_ERCSP",
+   "origin": "valor (Miles de Bs)",
+   "dest": "Monto Bs / Monto US$",
+   "detail": "Bs x1000 y luego US$ = Bs / 6.86, 0 mismatches"
+  },
+  {
+   "t": "T5",
+   "cube_ref": "BCB (Subasta de Bonos)",
+   "origin": "Fecha del boletín",
+   "dest": "Fecha de liquidación",
+   "detail": "+3 días fijos; 54/54 valores confirmados exactos"
+  },
+  {
+   "t": "T5",
+   "cube_ref": "S_BOFINR44_000435",
+   "origin": "Tasa Menor% + Tasa Mayor%",
+   "dest": "Tasa Prom.%",
+   "detail": "Promedio simple; si falta uno, Prom. toma el único disponible"
+  },
+  {
+   "t": "T7",
+   "cube_ref": "ADA (Precios del Pollo)",
+   "origin": "fecha",
+   "dest": "Año / Mes / Día",
+   "detail": "Reporte diario, descompone hasta el día"
+  },
+  {
+   "t": "T7",
+   "cube_ref": "ADUANA",
+   "origin": "fecha",
+   "dest": "Año / Mes",
+   "detail": "Mes en letras, español"
+  },
+  {
+   "t": "T7",
+   "cube_ref": "S_BOFINR44_000435",
+   "origin": "fecha",
+   "dest": "Año / Mes",
+   "detail": "Reporte mensual, sin componente Día"
+  },
+  {
+   "t": "T7",
+   "cube_ref": "S_BOFINR44_00387",
+   "origin": "fecha",
+   "dest": "Año / Mes",
+   "detail": "Mismo patrón, reporte mensual"
+  },
+  {
+   "t": "T7",
+   "cube_ref": "S_BOFINR44_00388",
+   "origin": "fecha",
+   "dest": "Año / Mes",
+   "detail": "Reporte mensual, sin componente Día"
+  },
+  {
+   "t": "T7",
+   "cube_ref": "S_BOFINR44_00389",
+   "origin": "fecha",
+   "dest": "Año / Mes",
+   "detail": "Reporte mensual, sin componente Día"
+  },
+  {
+   "t": "T7",
+   "cube_ref": "SPIM_15001_ECI",
+   "origin": "fecha",
+   "dest": "Año / Mes",
+   "detail": "Reporte mensual, sin componente Día"
+  },
+  {
+   "t": "T7",
+   "cube_ref": "SPIM_15002_NCI",
+   "origin": "fecha",
+   "dest": "Año / Mes",
+   "detail": "Reporte mensual, sin componente Día"
+  },
+  {
+   "t": "T7",
+   "cube_ref": "SPIM_15003_ECD",
+   "origin": "fecha",
+   "dest": "Año / Mes",
+   "detail": "Reporte mensual, sin componente Día"
+  },
+  {
+   "t": "T7",
+   "cube_ref": "SPIM_15004_NCD",
+   "origin": "fecha",
+   "dest": "Año / Mes",
+   "detail": "Reporte mensual, sin componente Día"
+  },
+  {
+   "t": "T7",
+   "cube_ref": "S_BOSPVS66_000260",
+   "origin": "fecha",
+   "dest": "Año / Mes",
+   "detail": "Reporte mensual"
+  },
+  {
+   "t": "T7",
+   "cube_ref": "S_BOSPVS66_000261",
+   "origin": "fecha",
+   "dest": "Año / Mes",
+   "detail": "Reporte mensual"
+  },
+  {
+   "t": "T7",
+   "cube_ref": "SPIM_0170_PSCS",
+   "origin": "fecha",
+   "dest": "Año / Mes",
+   "detail": "Reporte mensual"
+  },
+  {
+   "t": "T7",
+   "cube_ref": "SPIM_0201_BGCSGF / _0202 / _0203",
+   "origin": "fecha",
+   "dest": "Año / Mes",
+   "detail": "Reporte mensual"
+  },
+  {
+   "t": "T7",
+   "cube_ref": "SPIM_0204_ERCSP",
+   "origin": "fecha",
+   "dest": "Año / Mes",
+   "detail": "Reporte mensual"
+  },
+  {
+   "t": "T8",
+   "cube_ref": "APS",
+   "origin": "Departamento",
+   "dest": "Departamento",
+   "detail": "Unifica mayúsculas/minúsculas"
+  },
+  {
+   "t": "T8",
+   "cube_ref": "ADUANA (Cap. NANDINA)",
+   "origin": "Descripción de capítulo",
+   "dest": "Descripción de capítulo",
+   "detail": "Sin tildes, minúsculas salvo primera letra"
+  },
+  {
+   "t": "T8",
+   "cube_ref": "BBV (Montos Negociados)",
+   "origin": "Tipo Renta / Día",
+   "dest": "Tipo Renta / Día",
+   "detail": "Recorte (trim) de espacios sobrantes"
+  },
+  {
+   "t": "T8",
+   "cube_ref": "SPIM_15004_NCD",
+   "origin": "DEPARTAMENTO ('Potosi')",
+   "dest": "Departamento ('Potosí')",
+   "detail": "Agrega tilde faltante"
+  },
+  {
+   "t": "T8",
+   "cube_ref": "S_BOSPVS66_000260 / 000261",
+   "origin": "Nombre de Corredor (mayúsc./minúsc. inconsistentes en la fuente)",
+   "dest": "Corredores de Seguros",
+   "detail": "Normalización de mayúsculas dentro del mismo catálogo de nombres"
+  },
+  {
+   "t": "T8",
+   "cube_ref": "SPIM_0201_BGCSGF / _0202 / _0203",
+   "origin": "Código de compañía con espacios sobrantes o minúsculas (ej. 'NAL-G ', 'bis-g')",
+   "dest": "Cía.Seguro",
+   "detail": "Trim + mayúsculas, previo a aplicar el catálogo T9"
+  },
+  {
+   "t": "T8",
+   "cube_ref": "SPIM_0204_ERCSP",
+   "origin": "Código de compañía",
+   "dest": "Cia.Seguro",
+   "detail": "Trim + mayúsculas antes del catálogo T9"
+  },
+  {
+   "t": "T9",
+   "cube_ref": "APS",
+   "origin": "Ramo, Código Compañía",
+   "dest": "Ramo, Código Compañía",
+   "detail": "Catálogo con excepciones (sufijo '-G' no siempre se elimina)"
+  },
+  {
+   "t": "T9",
+   "cube_ref": "MDRyT",
+   "origin": "Ciudad",
+   "dest": "Departamento",
+   "detail": "'Sucre' -> 'Chuquisaca', 'Cobija' -> 'Pando'"
+  },
+  {
+   "t": "T9",
+   "cube_ref": "S_BOFINR44_000435",
+   "origin": "Moneda, Entidad, Tipo de Crédito",
+   "dest": "Moneda, Entidad, Tipo de Crédito",
+   "detail": "3 catálogos distintos; Entidad no sigue regla de formato única"
+  },
+  {
+   "t": "T9",
+   "cube_ref": "S_BOFINR44_00387",
+   "origin": "Indicador Nv1/Nv2, Entidad",
+   "dest": "Indicador Nv1/Nv2, Entidad",
+   "detail": "Catálogo de indicadores financieros + entidades"
+  },
+  {
+   "t": "T9",
+   "cube_ref": "S_BOFINR44_00388",
+   "origin": "INSTITUCIÓN",
+   "dest": "Entidad Financiera",
+   "detail": "Mismo catálogo de instituciones IFD"
+  },
+  {
+   "t": "T9",
+   "cube_ref": "S_BOFINR44_00389",
+   "origin": "INSTITUCIÓN, nv3 (Tipo de Crédito)",
+   "dest": "Entidad Financiera, Tipo de Crédito",
+   "detail": "Reutiliza el MISMO catálogo de Tipo de Crédito que S_BOFINR44_000435"
+  },
+  {
+   "t": "T9",
+   "cube_ref": "SPIM_15001_ECI",
+   "origin": "INSTITUCIÓN, nv1 (Nivel Urbano/Rural)",
+   "dest": "Institución, Área (Urbana/Rural)",
+   "detail": "Mismo catálogo de instituciones y de área que otros cubos FINRURAL"
+  },
+  {
+   "t": "T9",
+   "cube_ref": "SPIM_15002_NCI",
+   "origin": "INSTITUCIÓN, nv1 (Urbano/Rural)",
+   "dest": "Institución, Área",
+   "detail": "Mismo catálogo de instituciones y de área"
+  },
+  {
+   "t": "T9",
+   "cube_ref": "SPIM_15003_ECD",
+   "origin": "DEPARTAMENTO, nv1 (Nivel Urbano/Rural)",
+   "dest": "Departamento, Area",
+   "detail": "Mismo patrón de área que otros cubos FINRURAL"
+  },
+  {
+   "t": "T9",
+   "cube_ref": "SPIM_15004_NCD",
+   "origin": "DEPARTAMENTO, nv1 (Urbano/Rural)",
+   "dest": "Departamento, Area",
+   "detail": "Mismo patrón de área"
+  },
+  {
+   "t": "T9",
+   "cube_ref": "S_BOSPVS66_000260",
+   "origin": "nv2 (código de Compañía, ej. ALI-G/FOR-G/NAL-P), Corredor (nombre legal completo)",
+   "dest": "Compañía de Seguro, Corredores de Seguros",
+   "detail": "Catálogo ya documentado (ALI-G->ALI, etc.); confirma NAL-P->NAL-V"
+  },
+  {
+   "t": "T9",
+   "cube_ref": "S_BOSPVS66_000261",
+   "origin": "nv2 (Ramo), Corredor (nombre legal completo)",
+   "dest": "Ramo, Corredores de Seguros",
+   "detail": "Ramo casi 1 a 1 salvo excepciones: APE-SG->APE, SEN-SG->SEN, 'Soatc (3)'->SOATC"
+  },
+  {
+   "t": "T9",
+   "cube_ref": "SPIM_0170_PSCS",
+   "origin": "nv1 (ej. 'Producción Directa Neta Anulaciones')",
+   "dest": "Tipo Prod Siniestro + Modalidad Prod Siniestro (con letra de fórmula, ej. '(a)')",
+   "detail": "Un campo fuente se separa en 2 columnas destino + texto enriquecido"
+  },
+  {
+   "t": "T9",
+   "cube_ref": "SPIM_0201_BGCSGF",
+   "origin": "DETALLE '[305] Reservas por Ajustes al Patrimonio', '[609]/[709]...por contra'",
+   "dest": "Cuenta Nv 2 'Ajuste Global del Patrimonio', '...en Contra'",
+   "detail": "Renombres reales más allá de mayúsculas/tildes, mismo catálogo de compañías ya conocido"
+  },
+  {
+   "t": "T9",
+   "cube_ref": "SPIM_0202_ERCSGF",
+   "origin": "DETALLE (ej. '[401] Produccion')",
+   "dest": "Cuenta (ej. 'Producción')",
+   "detail": "Tilde agregada + catálogo de compañías reutilizado"
+  },
+  {
+   "t": "T9",
+   "cube_ref": "SPIM_0203_BGCSP",
+   "origin": "DETALLE, Cía.Seguro",
+   "dest": "Cuenta Nv 2, Cia.Seguro",
+   "detail": "Mismo patrón; catálogo de compañías de Personas (ALI-P->ALI-V, LVI-P->LVI, NAL-P sin cambio aquí)"
+  },
+  {
+   "t": "T9",
+   "cube_ref": "SPIM_0204_ERCSP",
+   "origin": "DETALLE, Cía.Seguro",
+   "dest": "Cuenta, Cia.Seguro",
+   "detail": "Mismo patrón que SPIM_0202_ERCSGF; catálogo de compañías: aquí NAL-P->NAL-V (distinto de SPIM_0203_BGCSP)"
+  },
+  {
+   "t": "T10",
+   "cube_ref": "Genérico (varios cubos APS)",
+   "origin": "id, fecha_creacion, fecha_modificacion, observations, titulo1/4/5",
+   "dest": "—",
+   "detail": "Columnas eliminadas + filas 'Total'"
+  },
+  {
+   "t": "T10",
+   "cube_ref": "ADUANA",
+   "origin": "file, titulo1, titulo2, nv1",
+   "dest": "—",
+   "detail": "Columnas eliminadas + filas 'Total'"
+  },
+  {
+   "t": "T10",
+   "cube_ref": "S_BOFINR44_000435",
+   "origin": "file, titulo1-4",
+   "dest": "—",
+   "detail": "Metadatos del boletín eliminados"
+  },
+  {
+   "t": "T10",
+   "cube_ref": "S_BOFINR44_00387",
+   "origin": "file, titulo1-5",
+   "dest": "—",
+   "detail": "Metadatos eliminados + fila entidad 'Total'"
+  },
+  {
+   "t": "T10",
+   "cube_ref": "S_BOFINR44_00388",
+   "origin": "file, titulo1-5, nv1, nv2; filas INSTITUCIÓN='Total' o vacía; fila Categoría='Total'",
+   "dest": "—",
+   "detail": "Metadatos + agregados eliminados; valores '-' se MANTIENEN como 0"
+  },
+  {
+   "t": "T10",
+   "cube_ref": "S_BOFINR44_00389",
+   "origin": "file, titulo1-4; filas INSTITUCIÓN='Total' o vacía; nv1='Total Nacional'; nv3='Total'; filas con valor '-'",
+   "dest": "—",
+   "detail": "A diferencia de _00388: aquí las filas en 0 SÍ se descartan por completo"
+  },
+  {
+   "t": "T10",
+   "cube_ref": "SPIM_15001_ECI",
+   "origin": "file, titulo1-5, nv2; filas INSTITUCIÓN='Total' o vacía; nv1='Total Nacional'",
+   "dest": "—",
+   "detail": "Metadatos + agregados eliminados; ningún valor se descarta por ser 0"
+  },
+  {
+   "t": "T10",
+   "cube_ref": "SPIM_15002_NCI",
+   "origin": "file, titulo1-5; filas INSTITUCIÓN='Total'; nv1='Nacional'/'Total'; nv2='Total Clientes'",
+   "dest": "—",
+   "detail": "Metadatos + agregados eliminados"
+  },
+  {
+   "t": "T10",
+   "cube_ref": "SPIM_15003_ECD",
+   "origin": "file, titulo1-5, nv2; filas DEPARTAMENTO='Total' o vacía; nv1='Total Nacional'; filas con valor 0",
+   "dest": "—",
+   "detail": "Mismo criterio de descarte de ceros que S_BOFINR44_00389"
+  },
+  {
+   "t": "T10",
+   "cube_ref": "SPIM_15004_NCD",
+   "origin": "file, titulo1-5; filas DEPARTAMENTO='Total'; nv1='Nacional'/'Total'; nv2='Total Clientes'",
+   "dest": "—",
+   "detail": "Metadatos + agregados eliminados"
+  },
+  {
+   "t": "T10",
+   "cube_ref": "S_BOSPVS66_000260",
+   "origin": "file, titulo1-4; filas Corredor='Total General'; nv1='Total General'; nv2 que empieza con 'Total'; filas en 0",
+   "dest": "—",
+   "detail": "Metadatos + subtotales eliminados"
+  },
+  {
+   "t": "T10",
+   "cube_ref": "S_BOSPVS66_000261",
+   "origin": "file, titulo1-4; filas Corredor='Total General'; nv1='Total General'; nv2 que empieza con 'Total'; filas en 0",
+   "dest": "—",
+   "detail": "Metadatos + subtotales eliminados"
+  },
+  {
+   "t": "T10",
+   "cube_ref": "SPIM_0170_PSCS",
+   "origin": "file, titulo1-4; filas Tipo Entidad='Total...'",
+   "dest": "—",
+   "detail": "Metadatos + subtotales eliminados; a diferencia de otros cubos de seguros, aquí NINGÚN 'hecho' individual se descarta (ver T9)"
+  },
+  {
+   "t": "T10",
+   "cube_ref": "SPIM_0201_BGCSGF",
+   "origin": "file, titulo1-4; filas Cía='Total'; filas con valor '-' (sin dato)",
+   "dest": "—",
+   "detail": "Metadatos + fila Total eliminados; '0' explícito SÍ se conserva para cuentas [307],[603],[703]"
+  },
+  {
+   "t": "T10",
+   "cube_ref": "SPIM_0202_ERCSGF",
+   "origin": "file, titulo1-4; filas Cía='Total'; filas con valor '-'",
+   "dest": "—",
+   "detail": "Igual patrón; a diferencia de _0201, aquí SÍ se mantienen las filas de subtotal (ver T16)"
+  },
+  {
+   "t": "T10",
+   "cube_ref": "SPIM_0203_BGCSP",
+   "origin": "file, titulo1-4; filas Cía='Total'; filas con valor '-'",
+   "dest": "—",
+   "detail": "Cuentas que se mantienen en 0 aquí son [207] y [305] — distinto subconjunto que en _0201"
+  },
+  {
+   "t": "T10",
+   "cube_ref": "SPIM_0204_ERCSP",
+   "origin": "file, titulo1-4; filas Cía='Total'; filas '-'",
+   "dest": "—",
+   "detail": "13 cuentas en 0 descartadas por no pertenecer al subconjunto 'siempre visible' de este cubo"
+  },
+  {
+   "t": "T11",
+   "cube_ref": "APS",
+   "origin": "Siniestros US$ / Bs",
+   "dest": "Siniestros US$ / Bs",
+   "detail": "Solo aparece al unir con los archivos de Siniestros"
+  },
+  {
+   "t": "T12",
+   "cube_ref": "APS (Corredores de Reaseguro)",
+   "origin": "texto con punto de miles",
+   "dest": "número real",
+   "detail": "Escala x1000 o x1 según unidad declarada"
+  },
+  {
+   "t": "T12",
+   "cube_ref": "ADUANA",
+   "origin": "texto con punto de miles",
+   "dest": "número real",
+   "detail": "Escala x1,000,000 ('Millones de Bolivianos')"
+  },
+  {
+   "t": "T12",
+   "cube_ref": "BBV (Fondos de Inversión)",
+   "origin": "texto con coma de miles",
+   "dest": "número real",
+   "detail": "Convención inglesa (coma=miles, punto=decimal); sin escala"
+  },
+  {
+   "t": "T12",
+   "cube_ref": "S_BOFINR44_00388",
+   "origin": "texto con coma de miles + espacio insertado a mitad del número",
+   "dest": "número real",
+   "detail": "Ej. '2 ,936,902,125' -> 2936902125; '-' se interpreta como 0"
+  },
+  {
+   "t": "T12",
+   "cube_ref": "S_BOFINR44_00389",
+   "origin": "texto con coma de miles",
+   "dest": "número real",
+   "detail": "Sin escala adicional (reporte en Bs); '-' se interpreta como 0 antes de decidir si la fila se descarta"
+  },
+  {
+   "t": "T12",
+   "cube_ref": "S_BOSPVS66_000260 / 000261",
+   "origin": "texto con punto de miles y negativos entre paréntesis, ej. '(1.630)'",
+   "dest": "número real (negativo)",
+   "detail": "Nuevo: notación contable de negativos con paréntesis, además del punto de miles ya conocido"
+  },
+  {
+   "t": "T12",
+   "cube_ref": "SPIM_0170_PSCS",
+   "origin": "texto con punto de miles, unidad declarada 'En Miles de Dólares'",
+   "dest": "número real x1000",
+   "detail": "Ej. '11.067' (miles) -> 11067 -> x1000 = 11,067,000"
+  },
+  {
+   "t": "T12",
+   "cube_ref": "SPIM_0201_BGCSGF / _0202 / _0203",
+   "origin": "texto con punto de miles, unidad 'En Miles de Bolivianos'",
+   "dest": "número real x1000",
+   "detail": "Mismo patrón ya visto, ahora con Bs en vez de USD como moneda base"
+  },
+  {
+   "t": "T12",
+   "cube_ref": "SPIM_0204_ERCSP",
+   "origin": "texto con punto de miles, 'En Miles de Bolivianos'",
+   "dest": "número real x1000",
+   "detail": "Mismo patrón, sin excepciones en esta muestra"
+  },
+  {
+   "t": "T13",
+   "cube_ref": "S_BOSPVS46_000251",
+   "origin": "Directo / Aceptado / Cedido / Total (10 hechos)",
+   "dest": "Columna 'Componente' (3 categorías)",
+   "detail": "Totales descartados; Cedido invierte signo"
+  },
+  {
+   "t": "T14",
+   "cube_ref": "S_BOSPVS66_000254",
+   "origin": "5 hechos (Directo/Aceptado/Cedido/Total/Neto)",
+   "dest": "Producción US$ / Siniestros US$",
+   "detail": "Se usa solo 'Neto Retenido'; confirmado en 16 compañías"
+  },
+  {
+   "t": "T15",
+   "cube_ref": "ADA (Precios del Pollo)",
+   "origin": "Precio mínimo al consumidor",
+   "dest": "Precio mínimo al consumidor",
+   "detail": "Coma -> punto, confirmado en varios mercados"
+  },
+  {
+   "t": "T16",
+   "cube_ref": "ADUANA (Recaudación por Administración)",
+   "origin": "Administración Aduanera",
+   "dest": "orden Administración, Departamento",
+   "detail": "Catálogo interno; códigos agrupados por región"
+  },
+  {
+   "t": "T16",
+   "cube_ref": "ADUANA (Acuerdos Preferenciales)",
+   "origin": "Acuerdo / Disposición",
+   "dest": "orden Acuerdo Disposición1/2",
+   "detail": "Rangos separados por categoría"
+  },
+  {
+   "t": "T16",
+   "cube_ref": "S_BOFINR44_00387",
+   "origin": "nv1/nv2 de origen",
+   "dest": "orden Indicador Nv1/Nv2",
+   "detail": "Catálogo decide también en qué Nv1 destino cae cada indicador"
+  },
+  {
+   "t": "T16",
+   "cube_ref": "SPIM_15001_ECI",
+   "origin": "INSTITUCIÓN",
+   "dest": "Tipo Institución (Banca Comunal / Enfoque Integral / Enfoque Productivo)",
+   "detail": "Catálogo nuevo; no existe en ningún Excel fuente"
+  },
+  {
+   "t": "T16",
+   "cube_ref": "SPIM_15002_NCI",
+   "origin": "INSTITUCIÓN",
+   "dest": "Tipo Institución",
+   "detail": "Reutiliza el mismo catálogo que SPIM_15001_ECI"
+  },
+  {
+   "t": "T16",
+   "cube_ref": "SPIM_0170_PSCS",
+   "origin": "nv1",
+   "dest": "orden Modalidad Prod Siniestro (1-5)",
+   "detail": "Catálogo fijo, mismo orden se repite para Producción y para Siniestros"
+  },
+  {
+   "t": "T16",
+   "cube_ref": "SPIM_0202_ERCSGF",
+   "origin": "DETALLE (incl. filas de subtotal sin corchete, ej. 'RESULTADO TECNICO BRUTO')",
+   "dest": "orden Cuenta (1-54)",
+   "detail": "A diferencia de otros cubos con corchete simple, acá el orden requiere catálogo externo real porque incluye subtotales; estos se escriben en MAYÚSCULAS en el resultado"
+  },
+  {
+   "t": "T16",
+   "cube_ref": "SPIM_0204_ERCSP",
+   "origin": "DETALLE (incl. subtotales sin corchete)",
+   "dest": "orden Cuenta",
+   "detail": "Mismo patrón que SPIM_0202_ERCSGF: subtotales incluidos en la secuencia y en MAYÚSCULAS"
+  }
+ ]
+}

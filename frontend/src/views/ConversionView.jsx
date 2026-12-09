@@ -84,6 +84,11 @@ export function ConversionView({ externalLogs = [], onClearLogs }) {
   const [selectedParent, setSelectedParent] = useState("C_BO_0000000XX");
   const [familyDetail, setFamilyDetail] = useState(null);
   const [selectedSubReport, setSelectedSubReport] = useState("D_BO_0000000XX_01");
+
+  // Computed active parent code (resolves priority properly between manual input and scanned families)
+  const activeParent = selMode === "manual"
+    ? (manualParentInput || selectedParent)
+    : (selectedParent || familyDetail?.parent_code);
   const [reportDbInfo, setReportDbInfo] = useState(null);
   const [testResult, setTestResult] = useState(null);
   const [runningTestType, setRunningTestType] = useState(null);
@@ -284,7 +289,19 @@ export function ConversionView({ externalLogs = [], onClearLogs }) {
         parent_code: parentCode,
       });
       setSelectedSubReport(repCode);
-      setSelectedParent(res.data.parent_code);
+      const parent = res.data.parent_code || parentCode;
+      setSelectedParent(parent);
+      setFamilyDetail({
+        parent_code: parent,
+        sub_reports: [
+          {
+            code: repCode,
+            db_info: res.data.db_info,
+            page_number: res.data.db_info?.page_number,
+          },
+        ],
+        samples: res.data.samples || [],
+      });
       setReportDbInfo(res.data.db_info);
       if (res.data.db_info?.page_number) {
         setPageNumber(res.data.db_info.page_number);
@@ -970,7 +987,7 @@ export function ConversionView({ externalLogs = [], onClearLogs }) {
     try {
       const res = await api.post("/conversion/setup-columns", {
         report_code: selectedSubReport,
-        parent_code: familyDetail?.parent_code || selectedParent,
+        parent_code: activeParent,
         custom_columns: selectedReviewCols.length > 0 ? selectedReviewCols : null,
       });
       if (res.data.success) {
@@ -1008,7 +1025,7 @@ export function ConversionView({ externalLogs = [], onClearLogs }) {
     }
     setDeploying(true);
     setDeployResult(null);
-    const parent = familyDetail?.parent_code || selectedParent;
+    const parent = activeParent;
     setLocalLogs((prev) => [...prev, `[DEPLOY] Iniciando despliegue de familia ${parent} al servidor ${sshHost}...`]);
     try {
       const res = await api.post("/conversion/deploy", {
@@ -1045,7 +1062,7 @@ export function ConversionView({ externalLogs = [], onClearLogs }) {
     }
     setTriggeringDag(true);
     setTriggerResult(null);
-    const dagId = familyDetail?.parent_code || selectedParent;
+    const dagId = activeParent;
     setLocalLogs((prev) => [...prev, `[AIRFLOW] Disparando DAG ${dagId} con code=${trigCode}, id_download=${trigIdDl}...`]);
     try {
       const res = await api.post("/conversion/trigger-dag", {
@@ -1119,7 +1136,11 @@ export function ConversionView({ externalLogs = [], onClearLogs }) {
               type="radio"
               name="sel_mode"
               checked={selMode === "manual"}
-              onChange={() => setSelMode("manual")}
+              onChange={() => {
+                setSelMode("manual");
+                setFamilyDetail(null);
+                handleManualInspect(manualReportInput, manualParentInput);
+              }}
               className="accent-[#024ad8]"
             />
             <span className="text-[#1a1a1a] flex items-center gap-1.5">
@@ -1163,7 +1184,12 @@ export function ConversionView({ externalLogs = [], onClearLogs }) {
               <input
                 type="text"
                 value={manualParentInput}
-                onChange={(e) => setManualParentInput(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value.trim();
+                  setManualParentInput(val);
+                  setSelectedParent(val);
+                  handleManualInspect(manualReportInput, val);
+                }}
                 className="w-full px-3 py-2 text-xs font-mono border border-[#c2c2c2] rounded-[4px] bg-[#f0f0f0] text-slate-700 outline-none"
               />
             </div>
@@ -1544,9 +1570,10 @@ export function ConversionView({ externalLogs = [], onClearLogs }) {
                   <Editor
                     height="100%"
                     language="python"
-                    value={v2Code || "# Pega aquí el código del pasante o cárgalo desde GitHub..."}
+                    value={v2Code || "# Pega aquí el código del pasante o cárgalo desde GitHub...\n"}
                     onChange={(val) => {
-                      setV2Code(val || "");
+                      const cleaned = (val || "").replace(/^#\s*Pega aquí el código del pasante o cárgalo desde GitHub\.\.\.\s*/, "");
+                      setV2Code(cleaned);
                       setIsCodeModified(true);
                     }}
                     options={{ readOnly: false, minimap: { enabled: false }, fontSize: 12 }}
@@ -1585,7 +1612,7 @@ export function ConversionView({ externalLogs = [], onClearLogs }) {
                   Ejecuta los dos tipos oficiales de pruebas del pipeline: extracción pura unitaria y validación con reemplazos en BD.
                 </p>
               </div>
-              <Badge variant="primary">{familyDetail?.parent_code || selectedParent}</Badge>
+              <Badge variant="primary">{activeParent}</Badge>
             </div>
 
             {/* Configuración de Entrada */}
@@ -2232,116 +2259,7 @@ export function ConversionView({ externalLogs = [], onClearLogs }) {
                           orig.srch_value !== r.srch_value
                         );
 
-                        const handleSetupColumns = async () => {
-    setSettingUpColumns(true);
-    setSetupColumnsResult(null);
-    try {
-      const res = await api.post("/conversion/setup-columns", {
-        report_code: selectedSubReport,
-        parent_code: familyDetail?.parent_code || selectedParent,
-        custom_columns: selectedReviewCols.length > 0 ? selectedReviewCols : null,
-      });
-      if (res.data.success) {
-        setSetupColumnsResult({
-          success: true,
-          message: "¡Tabla 'columns_to_review' configurada exitosamente en la plantilla SQLite!",
-          review_columns: res.data.review_columns,
-          tables: res.data.tables,
-        });
-        loadSqlite(selectedSubReport);
-      } else {
-        setSetupColumnsResult({
-          success: false,
-          message: `Error al configurar columns_to_review: ${res.data.error || "Desconocido"}`,
-        });
-      }
-    } catch (e) {
-      setSetupColumnsResult({
-        success: false,
-        message: "Error de conexión: " + (e.response?.data?.detail || e.message),
-      });
-    } finally {
-      setSettingUpColumns(false);
-    }
-  };
-
-  const handleDeployConversion = async () => {
-    if (!sshPass) {
-      setToast({
-        type: "warning",
-        title: "Contraseña Requerida",
-        message: "Por favor introduce la contraseña del servidor SSH.",
-      });
-      return;
-    }
-    setDeploying(true);
-    setDeployResult(null);
-    const parent = familyDetail?.parent_code || selectedParent;
-    setLocalLogs((prev) => [...prev, `[DEPLOY] Iniciando despliegue de familia ${parent} al servidor ${sshHost}...`]);
-    try {
-      const res = await api.post("/conversion/deploy", {
-        parent_code: parent,
-        host: sshHost,
-        port: parseInt(sshPort),
-        username: sshUser,
-        password: sshPass,
-        generate_dag_server: generateDagServer,
-      });
-      setDeployResult(res.data);
-      if (res.data.success) {
-        setLocalLogs((prev) => [...prev, `[DEPLOY OK] Familia ${parent} desplegada y DAG generado exitosamente.`]);
-      } else {
-        setLocalLogs((prev) => [...prev, `[DEPLOY ERROR] Falló el despliegue.`]);
-      }
-    } catch (e) {
-      const err = e.response?.data?.detail || e.message;
-      setLocalLogs((prev) => [...prev, `[DEPLOY ERROR] ${err}`]);
-      setDeployResult({ success: false, logs: [err] });
-    } finally {
-      setDeploying(false);
-    }
-  };
-
-  const handleTriggerConversionDag = async () => {
-    if (!sshPass) {
-      setToast({
-        type: "warning",
-        title: "Contraseña Requerida",
-        message: "Por favor introduce la contraseña del servidor SSH para conectar.",
-      });
-      return;
-    }
-    setTriggeringDag(true);
-    setTriggerResult(null);
-    const dagId = familyDetail?.parent_code || selectedParent;
-    setLocalLogs((prev) => [...prev, `[AIRFLOW] Disparando DAG ${dagId} con code=${trigCode}, id_download=${trigIdDl}...`]);
-    try {
-      const res = await api.post("/conversion/trigger-dag", {
-        dag_id: dagId,
-        code: trigCode || selectedSubReport,
-        id_download: parseInt(trigIdDl) || 1,
-        file_path: trigFile,
-        host: sshHost,
-        port: parseInt(sshPort),
-        username: sshUser,
-        password: sshPass,
-      });
-      setTriggerResult(res.data);
-      if (res.data.success) {
-        setLocalLogs((prev) => [...prev, `[AIRFLOW OK] DAG ${dagId} activado exitosamente en Airflow.`]);
-      } else {
-        setLocalLogs((prev) => [...prev, `[AIRFLOW WARN] El comando de disparo terminó con advertencias.`]);
-      }
-    } catch (e) {
-      const err = e.response?.data?.detail || e.message;
-      setLocalLogs((prev) => [...prev, `[AIRFLOW ERROR] ${err}`]);
-      setTriggerResult({ success: false, output: err });
-    } finally {
-      setTriggeringDag(false);
-    }
-  };
-
-  return (
+                        return (
                           <tr
                             key={r.id || idx}
                             className={`transition-colors ${
@@ -2452,7 +2370,7 @@ export function ConversionView({ externalLogs = [], onClearLogs }) {
                 Define las columnas jerárquicas que la plataforma DATAX auditará y normalizará automáticamente contra la base de datos auxiliar.
               </p>
             </div>
-            <Badge variant="primary">{familyDetail?.parent_code || selectedParent}</Badge>
+            <Badge variant="primary">{activeParent}</Badge>
           </div>
 
           {/* Banner Normativa DATAX (Paso 8 del Manual) */}
@@ -2535,83 +2453,7 @@ export function ConversionView({ externalLogs = [], onClearLogs }) {
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                 {sqliteData.potential_hierarchy_columns.map((col) => {
                   const isChecked = selectedReviewCols.includes(col);
-                  const handleDeployConversion = async () => {
-    if (!sshPass) {
-      setToast({
-        type: "warning",
-        title: "Contraseña Requerida",
-        message: "Por favor introduce la contraseña del servidor SSH.",
-      });
-      return;
-    }
-    setDeploying(true);
-    setDeployResult(null);
-    const parent = familyDetail?.parent_code || selectedParent;
-    setLocalLogs((prev) => [...prev, `[DEPLOY] Iniciando despliegue de familia ${parent} al servidor ${sshHost}...`]);
-    try {
-      const res = await api.post("/conversion/deploy", {
-        parent_code: parent,
-        host: sshHost,
-        port: parseInt(sshPort),
-        username: sshUser,
-        password: sshPass,
-        generate_dag_server: generateDagServer,
-      });
-      setDeployResult(res.data);
-      if (res.data.success) {
-        setLocalLogs((prev) => [...prev, `[DEPLOY OK] Familia ${parent} desplegada y DAG generado exitosamente.`]);
-      } else {
-        setLocalLogs((prev) => [...prev, `[DEPLOY ERROR] Falló el despliegue.`]);
-      }
-    } catch (e) {
-      const err = e.response?.data?.detail || e.message;
-      setLocalLogs((prev) => [...prev, `[DEPLOY ERROR] ${err}`]);
-      setDeployResult({ success: false, logs: [err] });
-    } finally {
-      setDeploying(false);
-    }
-  };
-
-  const handleTriggerConversionDag = async () => {
-    if (!sshPass) {
-      setToast({
-        type: "warning",
-        title: "Contraseña Requerida",
-        message: "Por favor introduce la contraseña del servidor SSH para conectar.",
-      });
-      return;
-    }
-    setTriggeringDag(true);
-    setTriggerResult(null);
-    const dagId = familyDetail?.parent_code || selectedParent;
-    setLocalLogs((prev) => [...prev, `[AIRFLOW] Disparando DAG ${dagId} con code=${trigCode}, id_download=${trigIdDl}...`]);
-    try {
-      const res = await api.post("/conversion/trigger-dag", {
-        dag_id: dagId,
-        code: trigCode || selectedSubReport,
-        id_download: parseInt(trigIdDl) || 1,
-        file_path: trigFile,
-        host: sshHost,
-        port: parseInt(sshPort),
-        username: sshUser,
-        password: sshPass,
-      });
-      setTriggerResult(res.data);
-      if (res.data.success) {
-        setLocalLogs((prev) => [...prev, `[AIRFLOW OK] DAG ${dagId} activado exitosamente en Airflow.`]);
-      } else {
-        setLocalLogs((prev) => [...prev, `[AIRFLOW WARN] El comando de disparo terminó con advertencias.`]);
-      }
-    } catch (e) {
-      const err = e.response?.data?.detail || e.message;
-      setLocalLogs((prev) => [...prev, `[AIRFLOW ERROR] ${err}`]);
-      setTriggerResult({ success: false, output: err });
-    } finally {
-      setTriggeringDag(false);
-    }
-  };
-
-  return (
+                  return (
                     <label
                       key={col}
                       className={`flex items-center gap-2.5 p-3 rounded-[6px] border cursor-pointer transition-all ${
@@ -2754,7 +2596,7 @@ export function ConversionView({ externalLogs = [], onClearLogs }) {
                 <h3 className="font-bold text-base text-[#1a1a1a] flex items-center gap-2">
                   <Server className="w-4 h-4 text-[#024ad8]" />
                   <span>Fase 1: Despliegue al Servidor Remoto y Generación de DAG:</span>
-                  <span className="font-mono text-[#024ad8]">{familyDetail?.parent_code || selectedParent}</span>
+                  <span className="font-mono text-[#024ad8]">{activeParent}</span>
                 </h3>
                 <p className="text-xs text-[#636363] mt-0.5">
                   Transfiere la familia completa de conversión (.py y .sqlite) vía SFTP y compila el DAG en Airflow Docker.
@@ -2842,7 +2684,7 @@ export function ConversionView({ externalLogs = [], onClearLogs }) {
                 <span>
                   {deploying
                     ? "Subiendo y Generando DAG..."
-                    : `Subir al Servidor y Crear DAG ${familyDetail?.parent_code || selectedParent}`}
+                    : `Subir al Servidor y Crear DAG ${activeParent}`}
                 </span>
               </button>
             </div>
@@ -2863,7 +2705,7 @@ export function ConversionView({ externalLogs = [], onClearLogs }) {
                   )}
                   <span>
                     {deployResult.success
-                      ? `¡Despliegue de ${familyDetail?.parent_code || selectedParent} exitoso en el servidor remoto!`
+                      ? `¡Despliegue de ${activeParent} exitoso en el servidor remoto!`
                       : "Ocurrieron errores durante el despliegue."}
                   </span>
                 </div>
@@ -2979,7 +2821,7 @@ export function ConversionView({ externalLogs = [], onClearLogs }) {
                 <span>
                   {triggeringDag
                     ? "Disparando DAG en Airflow..."
-                    : `Disparar DAG ${familyDetail?.parent_code || selectedParent} en Airflow`}
+                    : `Disparar DAG ${activeParent} en Airflow`}
                 </span>
               </button>
             </div>
@@ -3001,7 +2843,7 @@ export function ConversionView({ externalLogs = [], onClearLogs }) {
                   )}
                   <span>
                     {triggerResult.success
-                      ? `¡DAG ${familyDetail?.parent_code || selectedParent} disparado exitosamente en Airflow!`
+                      ? `¡DAG ${activeParent} disparado exitosamente en Airflow!`
                       : "El comando de disparo terminó con advertencias o error."}
                   </span>
                 </div>

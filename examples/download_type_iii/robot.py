@@ -14,12 +14,8 @@ import traceback
 from datetime import datetime
 import pandas as pd
 import requests
-from download_tools import format_date
-
-try:
-    from models.download import Download_Base
-except ImportError:
-    Download_Base = object
+from models.download.Download_Base import Download_Base
+from models.download.tools.download_tools import format_date
 
 
 class D_BO_000000003(Download_Base):

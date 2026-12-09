@@ -58,6 +58,7 @@ export function MigrationView({ externalLogs = [], onClearLogs }) {
   // AI Agent & Configuration state
   const [analyzingAgent, setAnalyzingAgent] = useState(false);
   const [agentResult, setAgentResult] = useState(null);
+  const [migrationTokenTotal, setMigrationTokenTotal] = useState(null);
   const [useOfflineHeuristic, setUseOfflineHeuristic] = useState(false);
   const [previewData, setPreviewData] = useState(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
@@ -317,6 +318,11 @@ export function MigrationView({ externalLogs = [], onClearLogs }) {
       const nextCustomU = res.data.get_unit_code || "";
 
       setAgentResult(res.data);
+      api.get("/metrics/tokens?limit=5").then((tRes) => {
+        if (tRes.data?.totals?.by_module?.migration) {
+          setMigrationTokenTotal(tRes.data.totals.by_module.migration);
+        }
+      }).catch(() => {});
       setUseAgentCode(Boolean(nextCustomM && nextCustomU));
       setChosenMetric(nextMetric);
       if (commonUnits.includes(nextUnit)) {
@@ -986,6 +992,22 @@ export function MigrationView({ externalLogs = [], onClearLogs }) {
                 <div className="text-[#3d3d3d] whitespace-pre-line leading-relaxed">
                   {agentResult.explanation}
                 </div>
+                {agentResult.token_usage && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 mt-2 border-t border-[#024ad8]/15 text-[11px] text-[#0e3191]">
+                    <span className="font-semibold">
+                      Tokens Gemini ({agentResult.token_usage.model}):{" "}
+                      <span className="font-mono font-bold">{(agentResult.token_usage.total_tokens || 0).toLocaleString()}</span>{" "}
+                      <span className="text-[#636363] font-normal">
+                        (Prompt: {(agentResult.token_usage.prompt_tokens || 0).toLocaleString()} · Respuesta: {(agentResult.token_usage.completion_tokens || 0).toLocaleString()})
+                      </span>
+                    </span>
+                    {migrationTokenTotal && (
+                      <span className="font-mono text-[10px] bg-white px-2 py-0.5 rounded border border-[#024ad8]/20">
+                        Acumulado Migración: {(migrationTokenTotal.total_tokens || 0).toLocaleString()} tokens ({migrationTokenTotal.calls || 0} llamadas)
+                      </span>
+                    )}
+                  </div>
+                )}
                 {agentResult.agent_warning && (
                   <div className="p-2 bg-amber-50 border border-amber-200 text-amber-900 rounded-[4px] mt-2 flex items-center gap-1.5">
                     <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />

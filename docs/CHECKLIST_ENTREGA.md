@@ -39,12 +39,13 @@ Antes de solicitar la revisión de tu Pull Request, asegúrate de cumplir cada u
 
 ---
 
-## 5. 🛡️ Autosuficiencia e Importaciones
-- [ ] Importaciones realizadas desde utilidades locales de `data-processing-modules`:
+## 5. 🛡️ Importaciones Oficiales
+- [ ] Importaciones con las rutas oficiales de data-processing-platform, sin `try/except`:
   ```python
-  from conversion_tools import to_numeric_datax
+  from models.conversion.Conversion_Base import Conversion_Base
+  from models.conversion.tools.conversion_tools import to_numeric_datax
   ```
-- [ ] No existen dependencias a rutas del servidor interno (`models.conversion.tools...`).
+- [ ] No quedan imports locales de prueba (`from conversion_tools import ...`, `from download_tools import ...`).
 
 ---
 

@@ -1,4 +1,5 @@
 import os
+import asyncio
 import shutil
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -14,6 +15,8 @@ from core.agent_generator import (
     load_example,
 )
 from core.agent_tester import test_conversion_robot_code, validate_download_robot_structure
+from core.agent_generator import parse_instruction_params
+from core.report_params import fetch_report_params
 
 router = APIRouter(prefix="/api/autogenerate", tags=["AutoGenerate AI"])
 
@@ -43,8 +46,76 @@ class ExportToV2Request(BaseModel):
 class TestRobotRequest(BaseModel):
     report_code: str
     robot_code: str
-    sample_path: str
+    sample_path: Optional[str] = ""
     robot_type: str = "conversion"
+    instructions: Optional[str] = ""
+    key_words: Optional[str] = None
+    page_number: Optional[int] = None
+    decimal_separator: Optional[str] = None
+    download_type: Optional[str] = None
+
+class GenerateAndHealRequest(BaseModel):
+    report_code: str
+    robot_type: str = "conversion"
+    sample_path: Optional[str] = ""
+    instructions: Optional[str] = ""
+    report_name: Optional[str] = ""
+    max_attempts: int = 4
+    key_words: Optional[str] = None
+    page_number: Optional[int] = None
+    decimal_separator: Optional[str] = None
+    download_type: Optional[str] = None
+    initial_code: Optional[str] = ""
+
+
+async def _load_report_params(report_code: str, robot_type: str):
+    """Lee de platform_db los parámetros con los que corre el test oficial (solo conversión)."""
+    if robot_type != "conversion":
+        return None
+    params, msg = await asyncio.to_thread(fetch_report_params, report_code, get_current_config())
+    if params:
+        await log_manager.broadcast(f"[Plataforma] Parámetros del test oficial: {msg}", "info", "autogenerate")
+    else:
+        await log_manager.broadcast(
+            f"[Plataforma] ⚠️ Sin parámetros de platform_db ({msg}); se usan los de Taiga.", "warning", "autogenerate"
+        )
+    return params
+
+
+def _resolve_sample_path(sample_path: str, report_code: str) -> str:
+    """Busca el Excel/PDF de muestra; descarta imágenes (.png/.jpg) del Convert Image."""
+    cfg = get_current_config()
+    new_repo = cfg.get("new_repo") or "."
+    sample = sample_path or ""
+    if sample and not os.path.isfile(sample):
+        candidates = [
+            os.path.join(new_repo, "attachtments", os.path.basename(sample)),
+            os.path.join(".", "attachtments", os.path.basename(sample)),
+        ]
+        if "_" in report_code:
+            candidates.append(os.path.join(new_repo, "models", "conversion", report_code.split("_")[0], os.path.basename(sample)))
+        for c in candidates:
+            if os.path.isfile(c):
+                sample = c
+                break
+
+    data_exts = (".xlsx", ".xls", ".xlsm", ".pdf", ".csv")
+    if sample and os.path.isfile(sample) and os.path.splitext(sample)[1].lower() in data_exts:
+        return sample
+
+    clean_num = "".join(filter(str.isdigit, report_code))
+    search_dirs = [os.path.join(new_repo, "attachtments"), os.path.join(".", "attachtments")]
+    if len(clean_num) >= 9:
+        search_dirs.append(os.path.join(new_repo, "models", "conversion", f"C_BO_{clean_num[:9]}"))
+    for s_dir in search_dirs:
+        if not os.path.isdir(s_dir):
+            continue
+        for fname in os.listdir(s_dir):
+            if os.path.splitext(fname)[1].lower() in data_exts and (
+                (clean_num and clean_num in "".join(filter(str.isdigit, fname))) or report_code in fname
+            ):
+                return os.path.join(s_dir, fname)
+    return sample
 
 @router.get("/taiga-tasks")
 def get_taiga_tasks():
@@ -151,42 +222,24 @@ async def generate_robot(req: GenerateRobotRequest):
         if not api_key:
             raise HTTPException(status_code=400, detail="GEMINI_API_KEY no configurada. Por favor define GEMINI_API_KEY en tu archivo .env.")
 
-        # Resolver sample_path y descartar imágenes (.png/.jpg) en favor de datos (.xlsx/.xls/.pdf)
-        sample = req.sample_path
-        if sample and not os.path.isfile(sample):
-            candidates = [
-                os.path.join(cfg.get("new_repo", "."), "attachtments", os.path.basename(sample)),
-                os.path.join(".", "attachtments", os.path.basename(sample)),
-                os.path.join(cfg.get("new_repo", "."), "models", "conversion", req.report_code.split("_")[0] if "_" in req.report_code else "", os.path.basename(sample))
-            ]
-            for c in candidates:
-                if os.path.isfile(c):
-                    sample = c
-                    break
+        sample = _resolve_sample_path(req.sample_path, req.report_code)
 
-        # Si el usuario seleccionó una imagen (.png, .jpg) o está vacío, buscar automáticamente el Excel/PDF del reporte
-        sample_ext = os.path.splitext(sample)[1].lower() if sample else ""
-        if sample_ext in (".png", ".jpg", ".jpeg", ".webp", ".gif", "") or not os.path.isfile(sample):
-            clean_num = "".join(filter(str.isdigit, req.report_code))
-            search_dirs = [
-                os.path.join(cfg.get("new_repo", "."), "attachtments"),
-                os.path.join(".", "attachtments"),
-                os.path.join(cfg.get("new_repo", "."), "models", "conversion", f"C_BO_{clean_num[:9]}" if len(clean_num) >= 9 else "")
-            ]
-            for s_dir in search_dirs:
-                if os.path.isdir(s_dir):
-                    for fname in os.listdir(s_dir):
-                        f_ext = os.path.splitext(fname)[1].lower()
-                        if f_ext in (".xlsx", ".xls", ".pdf") and (clean_num in fname or req.report_code in fname):
-                            sample = os.path.join(s_dir, fname)
-                            break
-                if sample and os.path.isfile(sample) and os.path.splitext(sample)[1].lower() in (".xlsx", ".xls", ".pdf"):
-                    break
+        if sample and os.path.isfile(sample):
+            await log_manager.broadcast(f"[Muestra] Inspeccionando archivo: {os.path.basename(sample)}", "info", "autogenerate")
+        else:
+            await log_manager.broadcast("[Muestra] ⚠️ No se encontró archivo Excel/PDF de muestra para este reporte.", "warning", "autogenerate")
 
         await log_manager.broadcast(f"Generando robot {req.report_code} con IA...", "info", "autogenerate")
         generator = AgentGenerator(api_key=api_key)
-        
-        code, summary = generator.generate_robot_code(
+        loop = asyncio.get_running_loop()
+        generator.on_log = lambda msg, level="info": asyncio.run_coroutine_threadsafe(
+            log_manager.broadcast(msg, level, "autogenerate"), loop
+        )
+
+        report_params = await _load_report_params(req.report_code, req.robot_type)
+        code, summary = await asyncio.to_thread(
+            generator.generate_robot_code,
+            report_params=report_params,
             report_code=req.report_code,
             robot_type=req.robot_type,
             sample_path=sample,
@@ -195,10 +248,20 @@ async def generate_robot(req: GenerateRobotRequest):
         )
         
         await log_manager.broadcast("¡Código generado con éxito!", "info", "autogenerate")
+        if generator.last_token_usage:
+            tu = generator.last_token_usage
+            await log_manager.broadcast(
+                f"[Gemini Tokens] {tu.get('model')}: {tu.get('total_tokens', 0):,} total "
+                f"(Prompt: {tu.get('prompt_tokens', 0):,} | Respuesta: {tu.get('completion_tokens', 0):,})",
+                "info",
+                "autogenerate",
+            )
         return {
             "report_code": req.report_code,
             "robot_code": code,
-            "summary": summary
+            "summary": summary,
+            "token_usage": generator.last_token_usage,
+            "sample_path": sample,
         }
     except HTTPException:
         raise
@@ -210,16 +273,93 @@ async def generate_robot(req: GenerateRobotRequest):
 @router.post("/test-robot")
 async def test_robot(req: TestRobotRequest):
     await log_manager.broadcast(f"Validando robot {req.report_code}...", "info", "autogenerate")
+    params = parse_instruction_params(req.instructions or "")
     if req.robot_type == "conversion":
-        res = test_conversion_robot_code(req.report_code, req.robot_code, req.sample_path)
+        sample = _resolve_sample_path(req.sample_path or "", req.report_code)
+        db = await _load_report_params(req.report_code, req.robot_type)
+        if db:
+            kw, pg, dec, template = db["key_words"], db["page_number"], db["decimal_separator"], db["template_path"]
+        else:
+            kw = req.key_words if req.key_words is not None else params["key_words"]
+            pg = req.page_number if req.page_number is not None else params["page_number"]
+            dec = req.decimal_separator or params["decimal_separator"]
+            template = ""
+        res = await asyncio.to_thread(
+            test_conversion_robot_code,
+            req.robot_code,
+            req.report_code,
+            sample,
+            key_words=kw,
+            page_number=pg,
+            decimal_separator=dec,
+            template_path=template,
+        )
     else:
-        res = validate_download_robot_structure(req.report_code, req.robot_code)
-        
-    for l in res.get("logs", []):
-        lvl = "error" if "FAIL" in l or "ERROR" in l else "info"
-        await log_manager.broadcast(l, lvl, "autogenerate")
-        
+        res = await asyncio.to_thread(
+            validate_download_robot_structure,
+            req.robot_code,
+            req.report_code,
+            req.download_type or params["download_type"],
+        )
+
+    for line in res.get("logs", []):
+        lvl = "error" if line.startswith("[FAIL]") else ("warning" if line.startswith("[WARN") else "info")
+        await log_manager.broadcast(line, lvl, "autogenerate")
+    if not res.get("success"):
+        await log_manager.broadcast(f"[Validador] Falló en etapa '{res.get('stage')}': {(res.get('error') or '')[:500]}", "error", "autogenerate")
+
     return res
+
+@router.post("/generate-and-heal")
+async def generate_and_heal(req: GenerateAndHealRequest):
+    """Genera el robot y lo corrige automáticamente hasta que pase el test oficial."""
+    cfg = get_current_config()
+    api_key = cfg.get("gemini_api_key") or ""
+    if not api_key:
+        raise HTTPException(status_code=400, detail="GEMINI_API_KEY no configurada. Por favor define GEMINI_API_KEY en tu archivo .env.")
+
+    sample = _resolve_sample_path(req.sample_path or "", req.report_code)
+    if req.robot_type == "conversion":
+        if sample and os.path.isfile(sample):
+            await log_manager.broadcast(f"[Muestra] Usando archivo: {os.path.basename(sample)}", "info", "autogenerate")
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail="No se encontró el Excel/PDF de muestra. Descarga el adjunto de Taiga antes de generar con auto-corrección.",
+            )
+
+    loop = asyncio.get_running_loop()
+
+    def on_event(msg: str, level: str = "info"):
+        asyncio.run_coroutine_threadsafe(log_manager.broadcast(msg, level, "autogenerate"), loop)
+
+    generator = AgentGenerator(api_key=api_key)
+    report_params = await _load_report_params(req.report_code, req.robot_type)
+    try:
+        result = await asyncio.to_thread(
+            generator.generate_and_heal,
+            report_params=report_params,
+            report_code=req.report_code,
+            robot_type=req.robot_type,
+            sample_path=sample,
+            extra_instructions=req.instructions or "",
+            report_name=req.report_name or "",
+            max_attempts=max(1, min(req.max_attempts, 6)),
+            key_words=req.key_words,
+            page_number=req.page_number,
+            decimal_separator=req.decimal_separator,
+            download_type=req.download_type,
+            initial_code=req.initial_code or "",
+            on_event=on_event,
+        )
+    except Exception as exc:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Falla en generación con auto-corrección: {exc}")
+
+    result["sample_path"] = sample
+    result["report_code"] = req.report_code
+    return result
 
 @router.post("/export-to-v2")
 async def export_to_v2(req: ExportToV2Request):
