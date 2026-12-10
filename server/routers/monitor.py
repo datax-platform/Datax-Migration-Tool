@@ -45,6 +45,14 @@ class AnalyzeTicketRequest(BaseModel):
     extra_logs: Optional[str] = ""
 
 
+class AutoResolveRequest(BaseModel):
+    ref: int
+    project_slug: Optional[str] = DEFAULT_MONITOR_PROJECT_SLUG
+    extra_logs: Optional[str] = ""
+    analysis: Optional[Dict[str, Any]] = None
+    auto_close_taiga: bool = False
+
+
 class ExecuteActionRequest(BaseModel):
     action: str  # "run_sql" | "save_code" | "update_taiga" | "fix_sqlite_and_clean" | "trigger_dag"
     ref: Optional[int] = None
@@ -205,6 +213,58 @@ async def verify_incident_surfaces(robot_code: str, country: str = "BO"):
     return {"success": True, "resolved_code": resolved_code, **res}
 
 
+def _unc_to_linux(path_str: str) -> str:
+    if not path_str:
+        return ""
+    norm = path_str.replace("\\", "/")
+    for marker in ("downloaded_files/", "data_process/"):
+        idx = norm.find(marker)
+        if idx != -1:
+            return "/mnt/datos1/" + norm[idx:]
+    return path_str
+
+
+def _enrich_dag_conf(analysis: Dict[str, Any], db_ctx: Dict[str, Any], remote_ev: Dict[str, Any], engine) -> None:
+    """Completa dag_trigger.conf con file/id_download (para C_...) o conversion_path (para M_...) desde platform_db."""
+    dag_trig = analysis.setdefault("dag_trigger", {})
+    dag_id = (dag_trig.get("dag_id") or "").strip()
+    conf = dag_trig.setdefault("conf", {})
+    if not isinstance(conf, dict):
+        conf = {}
+        dag_trig["conf"] = conf
+    code = (analysis.get("robot_code") or (db_ctx.get("report") or {}).get("code") or "").strip()
+    if code and not conf.get("code"):
+        conf["code"] = code
+
+    if dag_id.startswith("C_"):
+        id_file = (db_ctx.get("report") or {}).get("id_file")
+        if engine and id_file and (not conf.get("file") or not conf.get("id_download")):
+            try:
+                with engine.connect() as conn:
+                    dl = conn.execute(
+                        text("SELECT id_download, path FROM download WHERE id_file = :f ORDER BY id_download DESC LIMIT 1"),
+                        {"f": int(id_file)},
+                    ).mappings().first()
+                    if dl:
+                        if not conf.get("file") and dl.get("path"):
+                            conf["file"] = _unc_to_linux(str(dl["path"]))
+                        if not conf.get("id_download"):
+                            conf["id_download"] = int(dl["id_download"])
+            except Exception:
+                pass
+        if not conf.get("file") and (remote_ev or {}).get("latest_source_file"):
+            conf["file"] = remote_ev["latest_source_file"]
+        if not conf.get("id_download"):
+            conf["id_download"] = 1
+    elif dag_id.startswith("M_"):
+        if not conf.get("conversion_path"):
+            ref_path = (db_ctx.get("report") or {}).get("converted_report_path") or ""
+            targets = (remote_ev or {}).get("sqlite_targets") or []
+            conf["conversion_path"] = _unc_to_linux(ref_path) or (targets[-1] if targets else "")
+        if not conf.get("id_conversion"):
+            conf["id_conversion"] = 1
+
+
 @router.post("/analyze")
 async def analyze_ticket(payload: AnalyzeTicketRequest):
     """Pasa el ticket + platform_db + SQLites remotos + código al agente Gemini para diagnóstico."""
@@ -247,6 +307,8 @@ async def analyze_ticket(payload: AnalyzeTicketRequest):
         robot_file_path=local_robot.get("path", ""),
         extra_logs=payload.extra_logs or "",
         api_key=cfg.get("gemini_api_key", ""),
+        cfg=cfg,
+        engine=get_engine(),
     )
 
     if not result.get("success"):
@@ -256,13 +318,165 @@ async def analyze_ticket(payload: AnalyzeTicketRequest):
         raise HTTPException(status_code=500, detail=result.get("error", "Error analizando incidente"))
 
     analysis = result["analysis"]
+    _enrich_dag_conf(analysis, db_ctx, remote_ev, get_engine())
+    trace_len = len(result.get("agent_trace") or [])
     await log_manager.broadcast(
-        f"[Monitor IA] Diagnóstico listo ({result.get('model_used')}): "
+        f"[Monitor IA] Diagnóstico listo ({result.get('model_used')}, {trace_len} consulta(s) de herramientas): "
         f"[{analysis.get('category')}] {analysis.get('category_label')}",
         "success",
         "monitor",
     )
     return result
+
+
+@router.post("/auto-resolve")
+async def auto_resolve_ticket(payload: AutoResolveRequest):
+    """Ejecuta de extremo a extremo la resolución del incidente (SQLite + Limpieza + SQL + Código SSH + Trigger DAG + Verificación)."""
+    cfg = get_current_config()
+    engine = get_engine()
+    detail_data = await get_monitor_ticket_detail(payload.ref, payload.project_slug or DEFAULT_MONITOR_PROJECT_SLUG)
+    ticket = detail_data["ticket"]
+    db_ctx = detail_data["db_context"]
+    remote_ev = detail_data["remote_evidence"]
+    local_robot = detail_data["local_robot"]
+
+    analysis = payload.analysis
+    if not analysis:
+        analyze_res = await analyze_ticket(
+            AnalyzeTicketRequest(
+                ref=payload.ref,
+                project_slug=payload.project_slug,
+                extra_logs=payload.extra_logs,
+            )
+        )
+        analysis = analyze_res["analysis"]
+    else:
+        _enrich_dag_conf(analysis, db_ctx, remote_ev, engine)
+
+    robot_code = (analysis.get("robot_code") or ticket.get("robot_code") or "").strip()
+    country = (ticket.get("country") or "BO").upper()
+    steps_executed: List[Dict[str, Any]] = []
+
+    # 1. Reparación SQLite + Limpieza de anomalías
+    cols = [c.strip() for c in (analysis.get("sqlite_columns_to_review") or []) if c and c.strip()]
+    drop_cols = [c.strip() for c in (analysis.get("sqlite_drop_columns") or []) if c and c.strip()]
+    targets = [t.strip() for t in (analysis.get("sqlite_targets") or remote_ev.get("sqlite_targets") or []) if t and t.strip()]
+    anoms = [a.strip() for a in (analysis.get("anomaly_cleanup_paths") or remote_ev.get("anomaly_dirs") or []) if a and a.strip()]
+    if cols or drop_cols or anoms:
+        sqlite_res = await execute_validated_action(
+            ExecuteActionRequest(
+                action="fix_sqlite_and_clean",
+                ref=payload.ref,
+                project_slug=payload.project_slug,
+                robot_code=robot_code,
+                sqlite_columns_to_review=cols,
+                sqlite_drop_columns=drop_cols,
+                sqlite_targets=targets,
+                anomaly_cleanup_paths=anoms,
+            )
+        )
+        steps_executed.append({"step": "fix_sqlite_and_clean", **sqlite_res})
+
+    # 2. SQL en platform_db
+    sqls = [s.strip() for s in (analysis.get("sql_commands") or []) if s and s.strip()]
+    if sqls:
+        sql_res = await execute_validated_action(
+            ExecuteActionRequest(
+                action="run_sql",
+                ref=payload.ref,
+                project_slug=payload.project_slug,
+                sql_commands=sqls,
+            )
+        )
+        steps_executed.append({"step": "run_sql", **sql_res})
+
+    # 3. Parche de código + despliegue SSH si aplica
+    code_patch = (analysis.get("code_patch") or "").strip()
+    if analysis.get("severity") == "code_fix" and code_patch:
+        code_res = await execute_validated_action(
+            ExecuteActionRequest(
+                action="save_code",
+                ref=payload.ref,
+                project_slug=payload.project_slug,
+                robot_code=robot_code,
+                robot_type=analysis.get("robot_type") or ticket.get("process_type") or "unknown",
+                target_file_path=local_robot.get("path") or "",
+                code_patch=code_patch,
+            )
+        )
+        steps_executed.append({"step": "save_code", **code_res})
+
+    # 4. Re-disparo en Airflow
+    dag_trig = analysis.get("dag_trigger") or {}
+    dag_id = (dag_trig.get("dag_id") or "").strip()
+    dag_conf = dag_trig.get("conf") or {}
+    if dag_id and analysis.get("recommended_action") != "ignore_close":
+        trig_res = await execute_validated_action(
+            ExecuteActionRequest(
+                action="trigger_dag",
+                ref=payload.ref,
+                project_slug=payload.project_slug,
+                dag_id=dag_id,
+                dag_conf=dag_conf,
+            )
+        )
+        steps_executed.append({"step": "trigger_dag", **trig_res})
+
+        # 5. Polling breve (hasta ~35s) esperando actualización en platform_db
+        prev_conv = (db_ctx.get("report") or {}).get("converted_to")
+        await log_manager.broadcast(
+            f"[Monitor IA] Esperando ejecución de {dag_id} en Airflow para verificar 4 superficies...",
+            "info",
+            "monitor",
+        )
+        for _ in range(7):
+            await asyncio.sleep(5)
+            ver = await verify_incident_surfaces(robot_code, country)
+            rep = ver.get("platform_db") or {}
+            if rep.get("converted_to") and rep.get("converted_to") != prev_conv:
+                break
+
+    # 6. Verificación final de 4 superficies
+    verification = await verify_incident_surfaces(robot_code, country)
+    await log_manager.broadcast(
+        f"[Monitor IA] Auto-resolución finalizada para {robot_code}: "
+        f"converted_to={(verification.get('platform_db') or {}).get('converted_to')}, "
+        f"migrated_to={(verification.get('platform_db') or {}).get('migrated_to')}, "
+        f"excepciones={verification.get('conversion_exceptions_count')}",
+        "success",
+        "monitor",
+    )
+
+    if payload.auto_close_taiga and verification.get("conversion_exceptions_count", 1) == 0:
+        try:
+            client = _build_taiga_client(payload.project_slug)
+            ok_p, _, _ = await asyncio.to_thread(client.get_project_info)
+            if ok_p:
+                sts = await asyncio.to_thread(client.get_statuses)
+                done_st = next(
+                    (s for s in sts if "done" in (s.get("name") or "").lower() or s.get("is_closed")),
+                    None,
+                )
+                if done_st:
+                    t_res = await execute_validated_action(
+                        ExecuteActionRequest(
+                            action="update_taiga",
+                            ref=payload.ref,
+                            project_slug=payload.project_slug,
+                            taiga_status_id=done_st["id"],
+                            taiga_comment=analysis.get("taiga_comment") or "Resuelto automáticamente por Monitor IA.",
+                        )
+                    )
+                    steps_executed.append({"step": "update_taiga", **t_res})
+        except Exception as exc:
+            steps_executed.append({"step": "update_taiga", "success": False, "error": str(exc)})
+
+    return {
+        "success": True,
+        "analysis": analysis,
+        "steps_executed": steps_executed,
+        "verification": verification,
+    }
 
 
 @router.post("/execute")

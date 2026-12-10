@@ -46,6 +46,7 @@ export function MonitorView({ externalLogs = [], onClearLogs }) {
   const [extraLogs, setExtraLogs] = useState("");
 
   const [analyzing, setAnalyzing] = useState(false);
+  const [autoResolving, setAutoResolving] = useState(false);
   const [aiResult, setAiResult] = useState(null);
 
   // Campos editables por el revisor humano antes de aprobar ejecución
@@ -167,6 +168,62 @@ export function MonitorView({ externalLogs = [], onClearLogs }) {
       });
     } finally {
       setAnalyzing(false);
+    }
+  };
+
+  const handleAutoResolve = async () => {
+    if (!selectedRef) return;
+    setAutoResolving(true);
+    try {
+      const payload = {
+        ref: selectedRef,
+        project_slug: projectSlug,
+        extra_logs: extraLogs,
+        auto_close_taiga: true,
+      };
+      if (aiResult?.analysis) {
+        let parsedConf = aiResult.analysis.dag_trigger?.conf || {};
+        try {
+          parsedConf = JSON.parse(editableDagConf || "{}");
+        } catch {}
+        payload.analysis = {
+          ...aiResult.analysis,
+          sqlite_columns_to_review: editableColsReview.split(",").map((s) => s.trim()).filter(Boolean),
+          sqlite_drop_columns: editableDropCols.split(",").map((s) => s.trim()).filter(Boolean),
+          sqlite_targets: editableSqliteTargets.split("\n").map((s) => s.trim()).filter(Boolean),
+          anomaly_cleanup_paths: editableAnomalyPaths.split("\n").map((s) => s.trim()).filter(Boolean),
+          sql_commands: editableSql.split(";").map((s) => s.trim()).filter(Boolean).map((s) => `${s};`),
+          code_patch: editableCode,
+          dag_trigger: { dag_id: editableDagId.trim(), conf: parsedConf },
+          taiga_comment: editableComment,
+        };
+      }
+      const res = await api.post("/monitor/auto-resolve", payload);
+      const a = res.data?.analysis || {};
+      setAiResult((prev) => prev || { success: true, model_used: "auto-resolve", analysis: a });
+      setEditableSql((a.sql_commands || []).join("\n"));
+      setEditableCode(a.code_patch || "");
+      setEditableComment(a.taiga_comment || "");
+      setEditableColsReview((a.sqlite_columns_to_review || []).join(", "));
+      setEditableDropCols((a.sqlite_drop_columns || []).join(", "));
+      setEditableSqliteTargets((a.sqlite_targets || []).join("\n"));
+      setEditableAnomalyPaths((a.anomaly_cleanup_paths || []).join("\n"));
+      setEditableDagId(a.dag_trigger?.dag_id || ticketDetail?.ticket?.dag_id || "");
+      setEditableDagConf(JSON.stringify(a.dag_trigger?.conf || {}, null, 2));
+      if (res.data?.verification) setVerifyReport(res.data.verification);
+      setToast({
+        type: "success",
+        title: "Auto-resolución ejecutada",
+        message: `Pasos ejecutados: ${(res.data?.steps_executed || []).map((s) => s.step).join(" → ") || "ninguno"}`,
+      });
+    } catch (err) {
+      setToast({
+        type: "error",
+        title: "Error en auto-resolución",
+        message: err.response?.data?.detail || err.message,
+      });
+    } finally {
+      setAutoResolving(false);
     }
   };
 
@@ -481,14 +538,24 @@ export function MonitorView({ externalLogs = [], onClearLogs }) {
                     </h2>
                   </div>
 
-                  <button
-                    onClick={handleAnalyze}
-                    disabled={analyzing}
-                    className="flex items-center gap-2 text-xs font-semibold px-4 py-2 bg-[#1a1a1a] text-white rounded-[4px] hover:bg-[#333333] disabled:opacity-50"
-                  >
-                    <Sparkles className={`w-4 h-4 text-[#60a5fa] ${analyzing ? "animate-pulse" : ""}`} />
-                    {analyzing ? "Analizando con Gemini..." : "Analizar con Agente IA"}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={handleAnalyze}
+                      disabled={analyzing || autoResolving}
+                      className="flex items-center gap-2 text-xs font-semibold px-4 py-2 bg-[#1a1a1a] text-white rounded-[4px] hover:bg-[#333333] disabled:opacity-50"
+                    >
+                      <Sparkles className={`w-4 h-4 text-[#60a5fa] ${analyzing ? "animate-pulse" : ""}`} />
+                      {analyzing ? "Analizando..." : "Analizar con Agente IA"}
+                    </button>
+                    <button
+                      onClick={handleAutoResolve}
+                      disabled={analyzing || autoResolving}
+                      className="flex items-center gap-2 text-xs font-semibold px-4 py-2 bg-emerald-600 text-white rounded-[4px] hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      <Play className={`w-4 h-4 ${autoResolving ? "animate-pulse" : ""}`} />
+                      {autoResolving ? "Resolviendo..." : "Auto-Resolver Todo (IA)"}
+                    </button>
+                  </div>
                 </div>
 
                 {/* Quick Context Pills (DB, Local, SSH Remote) */}
@@ -518,14 +585,14 @@ export function MonitorView({ externalLogs = [], onClearLogs }) {
                     )}
                   </div>
 
-                  <div className="p-2.5 bg-[#f7f7f7] border border-[#e8e8e8] rounded-[4px]">
+                  <div className="p-2.5 bg-[#f7f7f7] border border-[#e8e8e8] rounded-[4px] overflow-hidden min-w-0">
                     <div className="font-semibold text-[#1a1a1a] flex items-center gap-1.5 mb-1">
                       <Server className="w-3.5 h-3.5 text-[#024ad8]" />
                       Servidor SSH / SQLites
                     </div>
                     {remoteEv?.available ? (
                       <div className="font-mono text-[11px] text-[#3d3d3d] space-y-0.5">
-                        <div>
+                        <div className="break-all line-clamp-2">
                           cols_review:{" "}
                           <b>
                             {JSON.stringify(remoteEv.reference_sqlite?.columns_to_review || [])}
@@ -641,6 +708,37 @@ export function MonitorView({ externalLogs = [], onClearLogs }) {
                             {a.root_cause}
                           </p>
                         </div>
+
+                        {Array.isArray(a.resolution_plan) && a.resolution_plan.length > 0 && (
+                          <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-[4px]">
+                            <div className="text-xs font-bold text-emerald-900 mb-1">
+                              Solución que aplicará la IA (para tu validación)
+                            </div>
+                            <ol className="list-decimal list-inside text-xs text-emerald-900 space-y-0.5">
+                              {a.resolution_plan.map((step, i) => (
+                                <li key={i}>{step}</li>
+                              ))}
+                            </ol>
+                          </div>
+                        )}
+
+                        {Array.isArray(aiResult.agent_trace) && aiResult.agent_trace.length > 0 && (
+                          <details className="bg-[#f7f7f7] border border-[#e8e8e8] rounded-[4px] p-2.5 text-xs">
+                            <summary className="cursor-pointer font-semibold text-[#1a1a1a]">
+                              Investigación autónoma del agente ({aiResult.agent_trace.length} consulta(s))
+                            </summary>
+                            <div className="mt-2 space-y-1.5 font-mono text-[11px]">
+                              {aiResult.agent_trace.map((tr, idx) => (
+                                <div key={idx} className="p-2 bg-white border border-[#e8e8e8] rounded-[4px]">
+                                  <div className="font-bold text-[#024ad8]">
+                                    {idx + 1}. {tr.tool}({JSON.stringify(tr.args)})
+                                  </div>
+                                  <div className="text-[#636363] break-all mt-0.5">{tr.summary}</div>
+                                </div>
+                              ))}
+                            </div>
+                          </details>
+                        )}
 
                         {a.needs_more_evidence && (
                           <div className="p-3 bg-amber-50 border border-amber-200 rounded-[4px] text-xs text-amber-900 flex items-start gap-2">

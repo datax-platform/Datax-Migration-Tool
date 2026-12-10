@@ -87,6 +87,7 @@ RESPONDE ÚNICAMENTE CON UN OBJETO JSON VÁLIDO:
     "Taiga: cerrar ticket a Done"
   ],
   "taiga_comment": "Comentario técnico sugerido en español para publicar en Taiga.",
+  "resolution_plan": ["Paso 1 concreto que se ejecutará...", "Paso 2..."],
   "needs_more_evidence": "Qué dato falta si aplica, o ''"
 }"""
 
@@ -700,10 +701,13 @@ def validate_two_methods_rule(code_str: str) -> Tuple[bool, str]:
 
 
 def _extract_json_object(raw_text: str) -> Optional[Dict[str, Any]]:
-    text_clean = raw_text.strip()
-    if text_clean.startswith("```"):
-        text_clean = re.sub(r"^```(?:json)?\s*", "", text_clean)
-        text_clean = re.sub(r"\s*```$", "", text_clean)
+    text_clean = (raw_text or "").strip()
+    fence_match = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", text_clean, re.IGNORECASE)
+    if fence_match:
+        try:
+            return json.loads(fence_match.group(1).strip())
+        except Exception:
+            pass
     try:
         return json.loads(text_clean)
     except Exception:
@@ -716,6 +720,168 @@ def _extract_json_object(raw_text: str) -> Optional[Dict[str, Any]]:
     return None
 
 
+AGENT_READONLY_TOOLS = [
+    {
+        "name": "query_platform_db",
+        "description": "Ejecuta una consulta SQL de SOLO LECTURA (SELECT) en platform_db para investigar tablas report, download, conversion o conversion_exceptions.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "sql": {"type": "STRING", "description": "Consulta SELECT (máximo 50 filas)."}
+            },
+            "required": ["sql"],
+        },
+    },
+    {
+        "name": "inspect_remote_sqlite",
+        "description": "Inspecciona un archivo .sqlite remoto vía SSH (dentro de airflow-worker) ejecutando SELECT o PRAGMA de solo lectura.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "sqlite_path": {"type": "STRING", "description": "Ruta Linux completa en /mnt/datos1/data_process/..."},
+                "sql": {"type": "STRING", "description": "Consulta SELECT o PRAGMA table_info(...) de solo lectura."},
+            },
+            "required": ["sqlite_path", "sql"],
+        },
+    },
+    {
+        "name": "read_airflow_log",
+        "description": "Lee las últimas líneas del log más reciente de una tarea específica de un DAG en airflow-worker.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "dag_id": {"type": "STRING", "description": "Ej: C_BO_000000213"},
+                "task_id": {"type": "STRING", "description": "Opcional, ej: structure_review, extraction, post_load"},
+            },
+            "required": ["dag_id"],
+        },
+    },
+    {
+        "name": "list_remote_files",
+        "description": "Lista archivos o subdirectorios recientes en una ruta remota bajo /mnt/datos1/ vía SSH.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "remote_path": {"type": "STRING", "description": "Ruta bajo /mnt/datos1/"},
+            },
+            "required": ["remote_path"],
+        },
+    },
+    {
+        "name": "read_local_robot_code",
+        "description": "Lee el código fuente .py de un robot en el repositorio local.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "robot_code": {"type": "STRING", "description": "Ej: D_BO_000000213_01"},
+            },
+            "required": ["robot_code"],
+        },
+    },
+]
+
+
+def _execute_agent_tool(name: str, args: Dict[str, Any], cfg: Optional[Dict[str, Any]], engine) -> Dict[str, Any]:
+    """Ejecuta una herramienta de solo lectura solicitada por Gemini durante la investigación."""
+    cfg = cfg or {}
+    try:
+        if name == "query_platform_db":
+            sql = (args.get("sql") or "").strip()
+            if not re.match(r"^(SELECT|WITH)\b", sql, re.IGNORECASE):
+                return {"error": "Solo se permiten consultas SELECT/WITH de solo lectura."}
+            if not engine:
+                return {"error": "Sin conexión a platform_db."}
+            with engine.connect() as conn:
+                rows = [dict(r) for r in conn.execute(text(sql)).mappings().fetchmany(50)]
+            return {"rows": json.loads(json.dumps(rows, default=str))}
+
+        if name == "inspect_remote_sqlite":
+            sqlite_path = (args.get("sqlite_path") or "").strip()
+            sql = (args.get("sql") or "").strip()
+            if not re.match(r"^(SELECT|PRAGMA)\b", sql, re.IGNORECASE):
+                return {"error": "Solo se permiten consultas SELECT o PRAGMA."}
+            if not cfg.get("ssh_host"):
+                return {"error": "SSH no configurado."}
+            remote_py = (
+                "import json, sqlite3\n"
+                f"conn = sqlite3.connect({json.dumps(sqlite_path)})\n"
+                f"rows = conn.execute({json.dumps(sql)}).fetchmany(50)\n"
+                "conn.close()\n"
+                "print(json.dumps({'rows': rows}, default=str))\n"
+            )
+            client = _open_ssh(cfg, timeout=6)
+            try:
+                for runner in ("docker exec -i data-processing-platform-dev-airflow-worker-1 python3 -", "python3 -"):
+                    si, so, se = client.exec_command(runner, timeout=15)
+                    si.write(remote_py)
+                    si.channel.shutdown_write()
+                    out = so.read().decode("utf-8", errors="ignore").strip()
+                    if out:
+                        return json.loads(out)
+                return {"error": "Sin salida al inspeccionar SQLite."}
+            finally:
+                client.close()
+
+        if name == "read_airflow_log":
+            dag_id = re.sub(r"[^A-Za-z0-9_.-]", "", args.get("dag_id") or "")
+            task_id = re.sub(r"[^A-Za-z0-9_.-]", "", args.get("task_id") or "")
+            if not cfg.get("ssh_host") or not dag_id:
+                return {"error": "Falta dag_id o SSH."}
+            pat = f"/opt/airflow/logs/dag_id={dag_id}/*/task_id={task_id}/*.log" if task_id else f"/opt/airflow/logs/dag_id={dag_id}/*/*/*.log"
+            remote_py = (
+                "import glob, json\n"
+                f"files = sorted(glob.glob({json.dumps(pat)}))\n"
+                "if not files: print(json.dumps({'found': False}))\n"
+                "else:\n"
+                "    with open(files[-1], 'r', encoding='utf-8', errors='ignore') as f:\n"
+                "        lines = f.readlines()\n"
+                "    print(json.dumps({'found': True, 'file': files[-1], 'tail': ''.join(lines[-80:])}))\n"
+            )
+            client = _open_ssh(cfg, timeout=6)
+            try:
+                si, so, _ = client.exec_command("docker exec -i data-processing-platform-dev-airflow-worker-1 python3 -", timeout=15)
+                si.write(remote_py)
+                si.channel.shutdown_write()
+                out = so.read().decode("utf-8", errors="ignore").strip()
+                return json.loads(out) if out else {"found": False}
+            finally:
+                client.close()
+
+        if name == "list_remote_files":
+            rpath = (args.get("remote_path") or "").strip()
+            if not rpath.startswith("/mnt/datos1/"):
+                return {"error": "Solo se permite listar rutas bajo /mnt/datos1/."}
+            if not cfg.get("ssh_host"):
+                return {"error": "SSH no configurado."}
+            remote_py = (
+                "import os, json\n"
+                f"p = {json.dumps(rpath)}\n"
+                "if not os.path.exists(p): print(json.dumps({'exists': False}))\n"
+                "else: print(json.dumps({'exists': True, 'entries': sorted(os.listdir(p))[-60:]}))\n"
+            )
+            client = _open_ssh(cfg, timeout=6)
+            try:
+                si, so, _ = client.exec_command("python3 -", timeout=12)
+                si.write(remote_py)
+                si.channel.shutdown_write()
+                out = so.read().decode("utf-8", errors="ignore").strip()
+                return json.loads(out) if out else {"exists": False}
+            finally:
+                client.close()
+
+        if name == "read_local_robot_code":
+            rc = (args.get("robot_code") or "").strip()
+            p = find_local_robot_file(cfg.get("new_repo", ""), rc)
+            if not p or not os.path.isfile(p):
+                return {"found": False}
+            with open(p, "r", encoding="utf-8", errors="ignore") as f:
+                return {"found": True, "path": p, "code": f.read()[:12000]}
+
+        return {"error": f"Herramienta desconocida: {name}"}
+    except Exception as exc:
+        return {"error": str(exc)}
+
+
 def analyze_incident_with_gemini(
     ticket: Dict[str, Any],
     db_context: Dict[str, Any],
@@ -724,8 +890,10 @@ def analyze_incident_with_gemini(
     robot_file_path: str = "",
     extra_logs: str = "",
     api_key: str = DEFAULT_GEMINI_API_KEY,
+    cfg: Optional[Dict[str, Any]] = None,
+    engine=None,
 ) -> Dict[str, Any]:
-    """Envía toda la evidencia del incidente (Taiga + DB + SSH SQLites + Código) a Gemini API."""
+    """Ejecuta un bucle agéntico de investigación (Function Calling read-only) y propone el plan de solución validable."""
     clean_key = (api_key or "").strip()
     if not clean_key:
         return {
@@ -742,7 +910,7 @@ def analyze_incident_with_gemini(
     if len(code_snippet) > 14000:
         code_snippet = code_snippet[:14000] + "\n# ... [truncado por longitud]"
 
-    user_prompt = f"""Analiza este incidente de DATAX Platform:
+    user_prompt = f"""Analiza este incidente de DATAX Platform. Si necesitas comprobar más detalles (tablas de platform_db, filas/columnas de un SQLite, logs de otra tarea de Airflow o archivos descargados), USA las herramientas disponibles antes de emitir el JSON final con el plan de solución.
 
 ## 1. Ticket de Taiga (#{ticket.get('ref', '?')})
 - **Asunto:** {ticket.get('subject', '')}
@@ -770,54 +938,130 @@ def analyze_incident_with_gemini(
 
     models = get_available_gemini_models(clean_key)
     last_error = "No se pudo obtener respuesta de Gemini."
+    use_tools = bool(cfg or engine)
 
     for ver, model_name in models[:6]:
         url = f"https://generativelanguage.googleapis.com/{ver}/models/{model_name}:generateContent"
-        payload = {
-            "contents": [
-                {
-                    "role": "user",
-                    "parts": [{"text": f"{PLAYBOOK_SYSTEM_PROMPT}\n\n{user_prompt}"}],
-                }
-            ],
-            "generationConfig": {
-                "temperature": 0.15,
-                "maxOutputTokens": 4096,
-            },
-        }
+        contents: List[Dict[str, Any]] = [
+            {
+                "role": "user",
+                "parts": [{"text": f"{PLAYBOOK_SYSTEM_PROMPT}\n\n{user_prompt}"}],
+            }
+        ]
+        agent_trace: List[Dict[str, Any]] = []
+        raw_text = ""
+
         try:
-            resp = requests.post(
-                url,
-                headers={"Content-Type": "application/json", "x-goog-api-key": clean_key},
-                json=payload,
-                timeout=60,
-            )
-            if resp.status_code == 404:
-                RETIRED_GEMINI_MODELS.add(model_name)
-                last_error = f"Modelo {model_name} no disponible (404)."
-                continue
-            if resp.status_code != 200:
-                last_error = f"HTTP {resp.status_code} ({model_name}): {resp.text[:300]}"
-                continue
+            for _step in range(6):
+                payload: Dict[str, Any] = {
+                    "contents": contents,
+                    "generationConfig": {
+                        "temperature": 0.15,
+                        "maxOutputTokens": 4096,
+                    },
+                }
+                if use_tools:
+                    payload["tools"] = [{"functionDeclarations": AGENT_READONLY_TOOLS}]
 
-            data = resp.json()
-            usage = extract_usage_from_response(data, model=model_name)
-            if usage:
-                record_token_usage(
-                    module="monitor",
-                    action="monitor_analyze",
-                    usage=usage,
-                    report_code=ticket.get("robot_code") or f"TAIGA_{ticket.get('ref', '')}",
+                resp = requests.post(
+                    url,
+                    headers={"Content-Type": "application/json", "x-goog-api-key": clean_key},
+                    json=payload,
+                    timeout=60,
                 )
+                if resp.status_code == 404:
+                    RETIRED_GEMINI_MODELS.add(model_name)
+                    last_error = f"Modelo {model_name} no disponible (404)."
+                    raw_text = ""
+                    break
+                if resp.status_code != 200:
+                    last_error = f"HTTP {resp.status_code} ({model_name}): {resp.text[:300]}"
+                    raw_text = ""
+                    break
 
-            candidates = data.get("candidates") or []
-            if not candidates:
-                last_error = f"Respuesta sin candidatos de {model_name}."
-                continue
+                data = resp.json()
+                usage = extract_usage_from_response(data, model=model_name)
+                if usage:
+                    record_token_usage(
+                        module="monitor",
+                        action="monitor_analyze",
+                        usage=usage,
+                        report_code=ticket.get("robot_code") or f"TAIGA_{ticket.get('ref', '')}",
+                    )
 
-            parts = candidates[0].get("content", {}).get("parts", [])
-            raw_text = "".join(p.get("text", "") for p in parts)
-            parsed = _extract_json_object(raw_text)
+                candidates = data.get("candidates") or []
+                if not candidates:
+                    last_error = f"Respuesta sin candidatos de {model_name}."
+                    break
+
+                model_content = candidates[0].get("content") or {}
+                parts = model_content.get("parts") or []
+                func_calls = [p["functionCall"] for p in parts if "functionCall" in p]
+
+                if func_calls:
+                    contents.append({"role": "model", "parts": parts})
+                    resp_parts = []
+                    for fc in func_calls:
+                        fname = fc.get("name", "")
+                        fargs = fc.get("args") or {}
+                        tool_res = _execute_agent_tool(fname, fargs, cfg, engine)
+                        res_str = json.dumps(tool_res, ensure_ascii=False, default=str)
+                        agent_trace.append({
+                            "tool": fname,
+                            "args": fargs,
+                            "summary": res_str[:280] + ("..." if len(res_str) > 280 else ""),
+                        })
+                        resp_parts.append({
+                            "functionResponse": {
+                                "name": fname,
+                                "response": {"result": json.loads(res_str[:4000]) if len(res_str) <= 4000 else {"truncated": res_str[:4000]}},
+                            }
+                        })
+                    contents.append({"role": "user", "parts": resp_parts})
+                    continue
+
+                raw_text = "".join(p.get("text", "") for p in parts)
+                break
+
+            parsed = _extract_json_object(raw_text) if raw_text else None
+            # Si agotó turnos con tools o no emitió JSON puro, forzar síntesis final SIN tools y con responseMimeType JSON
+            if not parsed:
+                if raw_text:
+                    contents.append({"role": "model", "parts": [{"text": raw_text}]})
+                contents.append({
+                    "role": "user",
+                    "parts": [{"text": "Con toda la evidencia recolectada, responde ÚNICAMENTE con el objeto JSON válido final (sin texto adicional ni markdown)."}],
+                })
+                synth_payload = {
+                    "contents": contents,
+                    "generationConfig": {
+                        "temperature": 0.1,
+                        "maxOutputTokens": 4096,
+                        "responseMimeType": "application/json",
+                    },
+                }
+                synth_resp = requests.post(
+                    url,
+                    headers={"Content-Type": "application/json", "x-goog-api-key": clean_key},
+                    json=synth_payload,
+                    timeout=60,
+                )
+                if synth_resp.status_code == 200:
+                    sdata = synth_resp.json()
+                    susage = extract_usage_from_response(sdata, model=model_name)
+                    if susage:
+                        record_token_usage(
+                            module="monitor",
+                            action="monitor_analyze",
+                            usage=susage,
+                            report_code=ticket.get("robot_code") or f"TAIGA_{ticket.get('ref', '')}",
+                        )
+                    scands = sdata.get("candidates") or []
+                    if scands:
+                        sparts = scands[0].get("content", {}).get("parts") or []
+                        raw_text = "".join(p.get("text", "") for p in sparts)
+                        parsed = _extract_json_object(raw_text)
+
             if not parsed:
                 last_error = f"Gemini ({model_name}) no devolvió JSON válido."
                 continue
@@ -831,6 +1075,7 @@ def analyze_incident_with_gemini(
                 "success": True,
                 "model_used": model_name,
                 "analysis": parsed,
+                "agent_trace": agent_trace,
                 "guardrail_check": {"passed": rule_ok, "message": rule_msg},
             }
         except Exception as exc:
