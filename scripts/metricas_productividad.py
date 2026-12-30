@@ -25,7 +25,7 @@ from sqlalchemy import create_engine, text
 DB_HOST = os.getenv("DB_HOST", "10.0.0.16")
 DB_PORT = int(os.getenv("DB_PORT", 5434))
 DB_USER = os.getenv("DB_USER", "postgres")
-DB_PASS = os.getenv("DB_PASS", "datax")
+DB_PASS = os.getenv("DB_PASS", "")
 DB_NAME = os.getenv("DB_NAME", "platform_db")
 
 QUERY_MASTER = """

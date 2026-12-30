@@ -71,7 +71,7 @@ SSH_PASS=<password>
 DB_HOST=10.0.0.16
 DB_PORT=5434
 DB_USER=postgres
-DB_PASS=datax
+DB_PASS=tu_contrasenia
 DB_NAME=platform_db
 
 # GitHub, Gemini IA y Taiga

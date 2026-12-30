@@ -35,7 +35,7 @@ _GENERIC_PASS = os.getenv("PASSWORD", "")
 DEFAULT_DB_HOST = os.getenv("DB_HOST", _GENERIC_HOST)
 DEFAULT_DB_PORT = int(os.getenv("DB_PORT", 5434))
 DEFAULT_DB_USER = os.getenv("DB_USER", _GENERIC_USER or "postgres")
-DEFAULT_DB_PASS = os.getenv("DB_PASS", _GENERIC_PASS or "datax")
+DEFAULT_DB_PASS = os.getenv("DB_PASS", _GENERIC_PASS)
 DEFAULT_DB_NAME = os.getenv("DB_NAME", "platform_db")
 
 # Servidor Remoto (SSH / Despliegue / Airflow)
