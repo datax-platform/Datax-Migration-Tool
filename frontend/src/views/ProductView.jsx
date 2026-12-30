@@ -3,6 +3,7 @@ import {
   Layers,
   Code,
   Database,
+  Eye,
   Save,
   Play,
   RefreshCw,
@@ -28,6 +29,7 @@ import { api } from "../services/api";
 import { Badge } from "../components/ui/Badge";
 import { TerminalLogs } from "../components/ui/TerminalLogs";
 import { Toast } from "../components/ui/Toast";
+import { GuidedProduct } from "../components/product/GuidedProduct";
 
 const PRODUCT_TYPES = [
   {
@@ -69,6 +71,11 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
 
   // Mode: "new" (crear desde cero) | "existing" (cargar V2 o V1)
   const [flowMode, setFlowMode] = useState("new");
+  // Pantalla: los 4 pasos guiados o las pestañas con todo el detalle
+  const [advanced, setAdvanced] = useState(false);
+  const [useExample, setUseExample] = useState(true);
+  const [robotKey, setRobotKey] = useState(""); // código|tipo del robot ya generado
+  const [builtSignature, setBuiltSignature] = useState("");
   const [existingSource, setExistingSource] = useState("v2");
   const [selectedExistingCode, setSelectedExistingCode] = useState("");
 
@@ -85,7 +92,7 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
   const [mandatoryColumns, setMandatoryColumns] = useState([]);
 
   // Product definition form
-  const [productCode, setProductCode] = useState("DB_BO_000062");
+  const [productCode, setProductCode] = useState("");
   const [productType, setProductType] = useState("python");
   const [selectedReports, setSelectedReports] = useState([]);
   const [reportSearch, setReportSearch] = useState("");
@@ -155,6 +162,41 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
   const [clientCmp, setClientCmp] = useState(null);
   const [clientCmpLoading, setClientCmpLoading] = useState(false);
   const [clientFixSel, setClientFixSel] = useState({});
+  // Base SQLite de referencia: el producto que debemos lograr
+  const [refDb, setRefDb] = useState(null); // { db_id, filename, tables, suggested_table }
+  const [refDbTable, setRefDbTable] = useState("");
+  const [refDbLevel, setRefDbLevel] = useState("auto"); // auto | csv | tabla
+  const [refDbUploading, setRefDbUploading] = useState(false);
+  const [refDbPath, setRefDbPath] = useState("");
+  const [refDbKind, setRefDbKind] = useState("postgres"); // postgres | sqlite
+  // Muestra de la referencia: tope de filas (las más recientes) y rango de fechas opcional
+  const [refDbMaxRows, setRefDbMaxRows] = useState(50000);
+  // Tablas auxiliares de prueba (catálogos locales) y cruces con el producto. No tocan la migración.
+  const [auxTables, setAuxTables] = useState([]);
+  const [auxLocation, setAuxLocation] = useState("");
+  const [auxFile, setAuxFile] = useState(null);
+  const [auxInspect, setAuxInspect] = useState(null); // columnas del archivo antes de importar
+  const [auxName, setAuxName] = useState("");
+  const [auxExclude, setAuxExclude] = useState({});
+  const [auxBusy, setAuxBusy] = useState(false);
+  const [enrichments, setEnrichments] = useState([]);
+  const emptyEnrich = { table: "", df_key: "", aux_key: "", columns: {}, aliasesCsv: {}, use_aux_name: true, empty_value: "n.d.", aliasesText: "" };
+  const [enrichDraft, setEnrichDraft] = useState(emptyEnrich);
+  const [auxSuggest, setAuxSuggest] = useState(null); // resultado de "Configurar automáticamente"
+  const [auxSuggesting, setAuxSuggesting] = useState(false);
+  const [autoBuilding, setAutoBuilding] = useState(false);
+  const [autoBuild, setAutoBuild] = useState(null); // resultado de "Armar producto automáticamente"
+  const [autoAuxTable, setAutoAuxTable] = useState(""); // "" = el sistema elige; "__none__" = sin tabla auxiliar
+  const [csvDownloading, setCsvDownloading] = useState(false);
+  const [datasetName, setDatasetName] = useState(""); // vacío = código del producto
+  const [datasetSaving, setDatasetSaving] = useState(false);
+  const [datasetSaved, setDatasetSaved] = useState(null);
+  const [refDbFrom, setRefDbFrom] = useState("");
+  const [refDbTo, setRefDbTo] = useState("");
+  // La contraseña solo viaja al servidor, que la guarda en memoria (nunca en disco)
+  const [refPg, setRefPg] = useState({ host: "10.0.0.16", port: 5434, database: "mcpdata_copia", user: "", password: "", schema_name: "public" });
+  const [refDbView, setRefDbView] = useState(null); // { table, profile, columns, rows, total_rows, offset, limit }
+  const [refDbViewLoading, setRefDbViewLoading] = useState(false);
 
   // Airflow Trigger / SSH state
   const [sshHost, setSshHost] = useState("10.0.0.16");
@@ -171,7 +213,23 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
   useEffect(() => {
     loadOverview();
     loadSshDefaults();
+    loadCurrentRefDb();
+    loadAuxTables();
   }, []);
+
+  // Cruces guardados por producto (localStorage), para no configurarlos cada vez
+  useEffect(() => {
+    const code = (productCode || "").trim().toUpperCase();
+    // En los 4 pasos el cruce sale de "Armar": cambiar el código del producto no debe perderlo
+    if (!code || !advanced) return;
+    let saved = [];
+    try { saved = JSON.parse(localStorage.getItem(`datax_enrichments_${code}`) || "[]"); } catch (_) { /* dato dañado */ }
+    setEnrichments(saved);
+    // Los encabezados del CSV de esas columnas también se recuperan
+    const headers = {};
+    saved.forEach((e) => Object.entries(e.columns || {}).forEach(([src, dst]) => { if (e.aliasesCsv?.[src]) headers[dst] = e.aliasesCsv[src]; }));
+    if (Object.keys(headers).length) setCsvAliases((prev) => ({ ...headers, ...prev }));
+  }, [productCode]);
 
   useEffect(() => {
     if (productCode) {
@@ -235,6 +293,8 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
         `/product/load?product_code=${encodeURIComponent(codeToLoad)}&source=${encodeURIComponent(source)}`
       );
       const d = res.data;
+      setAutoBuild(null);
+      setRobotKey("");
       setProductCode(d.product_code);
       setProductType(d.product_type || "python");
       setSelectedReports(d.reports || []);
@@ -277,6 +337,8 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
           { src: "valor", dst: "valor" },
         ],
       }));
+      // Trae todas las columnas reales: con solo nv1/fecha/valor se pierden niveles y salen filas repetidas
+      if (!selectMappings[clean]) inspectReportColumns(clean);
     }
     setManualReportInput("");
   };
@@ -306,8 +368,15 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
 
         // Auto-sincronizar columnas de negocio inferidas
         if (res.data.business_columns?.length > 0) {
-          setBusinessColumns(res.data.business_columns.map((c) => ({ name: c.name, type: c.type || "text" })));
+          const inferred = res.data.business_columns.map((c) => ({ name: c.name, type: c.type || "text" }));
+          // Con otros reportes ya elegidos se suman las columnas nuevas; no se pierden las existentes
+          const others = selectedReports.some((r) => r !== reportCode);
+          setBusinessColumns((prev) => (others
+            ? [...prev, ...inferred.filter((c) => !prev.some((p) => p.name === c.name))]
+            : inferred));
         }
+
+        if (res.data.detected_frequency) setCsvFrequency(res.data.detected_frequency);
 
         setProfileMeta((prev) => ({
           ...prev,
@@ -316,6 +385,7 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
             scale_factor: res.data.scale_factor,
             filter_rules: res.data.filter_rules,
             clean_rules: res.data.clean_rules,
+            inferred_pairs: pairs,
             preview_rows: res.data.preview_rows,
             duplicate_check: res.data.duplicate_check,
             detected_totals: res.data.detected_totals,
@@ -472,6 +542,7 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
           scale_factor: d.scale_factor,
           filter_rules: d.filter_rules,
           clean_rules: d.clean_rules,
+          inferred_pairs: d.pairs || [],
           duplicate_check: d.duplicate_check,
           detected_totals: d.detected_totals,
           total_group_labels: d.total_group_labels,
@@ -541,8 +612,12 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
         }
       }
 
-      // Mantener columnas previas que hayan sido añadidas manualmente
+      // Mantener columnas previas que hayan sido añadidas manualmente; las que propuso el perfilado y ya no usa
+      // ningún reporte (se renombraron o se quitaron del mapeo) quedarían vacías en la tabla: fuera
+      const auto = new Set(["categoria", "valor", ...Object.values(profileMeta).flatMap((m) => (m?.inferred_pairs || []).map((p) => p.dst))]);
+      const mapped = new Set(selectedReports.flatMap((r) => (selectMappings[r] || []).map((p) => (p.dst || "").trim())));
       for (const col of prev) {
+        if (auto.has(col.name) && !mapped.has(col.name)) continue;
         if (col.name?.trim() && !updated.some((u) => u.name.toLowerCase() === col.name.trim().toLowerCase())) {
           updated.push(col);
         }
@@ -570,12 +645,32 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
     return mappingsDict;
   };
 
-  const buildRulesDicts = () => {
+  // Las reglas se dedujeron con los nombres del perfilado: si luego se renombra una columna en el mapeo, la regla
+  // usa el nombre nuevo; si la columna se quitó, la regla que la usa ya no aplica.
+  const rulesWithCurrentNames = (rep, meta, rules) => {
+    const current = Object.fromEntries((selectMappings[rep] || []).map((p) => [p.src, (p.dst || "").trim()]));
+    const names = new Map((meta?.inferred_pairs || []).filter((p) => p.dst).map((p) => [p.dst, current[p.src] || ""]));
+    const live = new Set(Object.values(current));
+    return (rules || []).map((rule) => {
+      let dropped = false;
+      const out = rule.replace(/\['([^']+)'\]/g, (m, n) => {
+        if (!names.has(n)) return m;
+        const now = names.get(n);
+        if (!now) { if (!live.has(n)) dropped = true; return m; }
+        return `['${now}']`;
+      });
+      return dropped ? null : out;
+    }).filter(Boolean);
+  };
+
+  const buildRulesDicts = (metas = profileMeta) => {
     const filterRulesDict = {};
     const cleanRulesDict = {};
-    Object.entries(profileMeta).forEach(([rep, meta]) => {
-      if (meta?.filter_rules?.length) filterRulesDict[rep] = meta.filter_rules;
-      if (meta?.clean_rules?.length) cleanRulesDict[rep] = meta.clean_rules;
+    Object.entries(metas).forEach(([rep, meta]) => {
+      const filter = rulesWithCurrentNames(rep, meta, meta?.filter_rules);
+      const clean = rulesWithCurrentNames(rep, meta, meta?.clean_rules);
+      if (filter.length) filterRulesDict[rep] = filter;
+      if (clean.length) cleanRulesDict[rep] = clean;
     });
     return { filterRulesDict, cleanRulesDict };
   };
@@ -588,23 +683,9 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
     }
     setCsvLoading(true);
     try {
-      const { filterRulesDict, cleanRulesDict } = buildRulesDicts();
-      const res = await api.post("/product/csv-preview", {
-        product_code: cleanCode,
-        product_name: csvProductName,
-        data_frequency: csvFrequency,
-        reports: selectedReports,
-        business_columns: businessColumns.filter((c) => c.name?.trim()),
-        select_mappings: buildMappingsDict(),
-        filter_rules: filterRulesDict,
-        clean_rules: cleanRulesDict,
-        aliases: csvAliases,
-        csv_sql: useEditedSql ? csvSqlText : "",
-        include_time_parts: csvIncludeTime,
-        currency: csvCurrency,
-        csv_options: csvOptions,
-        limit: 50,
-      });
+      // Misma solicitud que la comparación (incluye el cruce con la tabla auxiliar)
+      const res = await api.post("/product/csv-preview",
+        buildCsvRequest({ csv_sql: useEditedSql ? csvSqlText : "", limit: 50 }), { timeout: 600000 });
       setCsvResult(res.data);
       setCsvSqlText(res.data.csv_sql || "");
       setCsvSqlEdited(Boolean(useEditedSql && res.data.is_custom));
@@ -631,14 +712,22 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
       include_time_parts: csvIncludeTime,
       csv_options: csvOptions,
       currency: csvCurrency,
+      enrichments,
       ...overrides,
     };
   };
 
   // Compara el CSV completo que generaría el producto con el CSV que recibe el cliente. Solo lectura.
   // useCore=true: sin archivo, la referencia es lo publicado en DB_DATA_CORE (valores y nombres; formato estándar)
-  const handleClientCompare = async (overrides = {}, useCore = clientCmp?.reference === "db_data_core") => {
-    if (!useCore && !clientCsvFile) {
+  // mode: "file" (muestra de Analyze), "core" (DB_DATA_CORE) o "sqlite" (tabla de la base de referencia)
+  const lastCompareMode = clientCmp?.reference === "db_data_core" ? "core" : clientCmp?.reference === "sqlite" ? "sqlite" : "file";
+  const handleClientCompare = async (overrides = {}, mode = lastCompareMode) => {
+    const useCore = mode === "core";
+    if (mode === "sqlite" && !(refDb && refDbTable)) {
+      setToast({ type: "warning", title: "Falta la base de referencia", message: "Sube la base SQLite y elige la tabla del producto a lograr." });
+      return;
+    }
+    if (mode === "file" && !clientCsvFile) {
       setToast({ type: "warning", title: "Falta el CSV del cliente", message: "Elige el CSV exportado de Analyze o compara con DB_DATA_CORE." });
       return;
     }
@@ -650,17 +739,230 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
     try {
       const form = new FormData();
       form.append("request", JSON.stringify(buildCsvRequest(overrides)));
-      if (!useCore) form.append("file", clientCsvFile);
+      if (mode === "file") form.append("file", clientCsvFile);
+      if (mode === "sqlite") form.append("reference_db", JSON.stringify({ db_id: refDb.db_id, table: refDbTable, level: refDbLevel,
+        max_rows: Number(refDbMaxRows) || 50000, date_from: refDbFrom, date_to: refDbTo }));
       const res = await api.post("/product/csv-compare", form, { timeout: 600000 });
       setClientCmp(res.data);
       const sel = {};
-      (res.data.corrections?.rules || []).forEach((r) => { sel[r.id] = true; });
+      (res.data.corrections?.rules || []).forEach((r) => { sel[r.id] = r.default !== false; });
       sel.__csv_options = true;
       setClientFixSel(sel);
     } catch (err) {
       setToast({ type: "error", title: "Error al comparar con el cliente", message: err.response?.data?.detail || err.message });
     } finally {
       setClientCmpLoading(false);
+    }
+  };
+
+  // Base SQLite de referencia (el producto final a lograr): conectar por ruta o subir el archivo. Solo lectura.
+  const applyRefDb = (data) => {
+    setRefDb(data);
+    setRefDbPath(data.kind === "path" ? data.path : refDbPath);
+    if (data.kind === "postgres") {
+      setRefDbKind("postgres");
+      setRefPg((p) => ({ ...p, host: data.host, port: data.port, database: data.database, user: data.user, schema_name: data.schema || "", password: "" }));
+    } else {
+      setRefDbKind("sqlite");
+    }
+    setRefDbTable((prev) => (data.tables.some((t) => t.name === prev) ? prev : data.suggested_table || ""));
+    setRefDbView(null);
+  };
+
+  const loadCurrentRefDb = async () => {
+    try {
+      const res = await api.get("/product/reference-db/current", { params: { product_code: (productCode || "").trim().toUpperCase() } });
+      if (res.data?.connected) applyRefDb(res.data);
+      else if (res.data?.kind === "postgres") {
+        // Base recordada pero sin contraseña (el servidor se reinició): se rellena el formulario
+        setRefDbKind("postgres");
+        setRefPg((p) => ({ ...p, host: res.data.host, port: res.data.port, database: res.data.database, user: res.data.user, schema_name: res.data.schema || "" }));
+      }
+    } catch (_) { /* sin base conectada */ }
+  };
+
+  const handleRefDbConnect = async () => {
+    if (!refDbPath.trim()) {
+      setToast({ type: "warning", title: "Falta la ruta", message: "Escribe la ruta del archivo SQLite en el servidor." });
+      return;
+    }
+    setRefDbUploading(true);
+    setClientCmp(null);
+    try {
+      const res = await api.post("/product/reference-db/connect",
+        { path: refDbPath.trim(), product_code: (productCode || "").trim().toUpperCase() });
+      applyRefDb(res.data);
+      setToast({ type: "success", title: "Base conectada", message: `${res.data.filename}: ${res.data.tables.length} tabla(s).` });
+    } catch (err) {
+      setToast({ type: "error", title: "No se pudo conectar la base SQLite", message: err.response?.data?.detail || err.message });
+    } finally {
+      setRefDbUploading(false);
+    }
+  };
+
+  const handleRefPgConnect = async () => {
+    if (!refPg.host.trim() || !refPg.database.trim() || !refPg.user.trim()) {
+      setToast({ type: "warning", title: "Faltan datos", message: "Completa host, base de datos y usuario." });
+      return;
+    }
+    setRefDbUploading(true);
+    setClientCmp(null);
+    try {
+      const res = await api.post("/product/reference-db/connect-postgres",
+        { ...refPg, port: Number(refPg.port) || 5432, product_code: (productCode || "").trim().toUpperCase() }, { timeout: 60000 });
+      applyRefDb(res.data);
+      setToast({ type: "success", title: "Base conectada", message: `${res.data.filename}: ${res.data.tables.length} tabla(s).` });
+    } catch (err) {
+      setToast({ type: "error", title: "No se pudo conectar a PostgreSQL", message: err.response?.data?.detail || err.message });
+    } finally {
+      setRefDbUploading(false);
+      setRefPg((p) => ({ ...p, password: "" }));
+    }
+  };
+
+  const loadAuxTables = async () => {
+    try {
+      const res = await api.get("/product/aux-tables");
+      setAuxTables(res.data.tables || []);
+      setAuxLocation(res.data.location || "");
+    } catch (_) { /* sin tablas auxiliares */ }
+  };
+
+  const handleAuxInspect = async (file) => {
+    setAuxFile(file);
+    setAuxInspect(null);
+    if (!file) return;
+    setAuxBusy(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await api.post("/product/aux-tables/inspect", form, { timeout: 300000 });
+      setAuxInspect(res.data);
+      setAuxExclude({});
+      if (!auxName) setAuxName(file.name.replace(/\.[^.]+$/, "").replace(/\d{6,}/g, "").trim());
+    } catch (err) {
+      setToast({ type: "error", title: "No se pudo leer el archivo", message: err.response?.data?.detail || err.message });
+    } finally {
+      setAuxBusy(false);
+    }
+  };
+
+  const handleAuxImport = async () => {
+    if (!auxFile || !auxName.trim()) {
+      setToast({ type: "warning", title: "Faltan datos", message: "Elige el archivo y escribe un nombre para la tabla auxiliar." });
+      return;
+    }
+    setAuxBusy(true);
+    try {
+      const form = new FormData();
+      form.append("file", auxFile);
+      form.append("name", auxName.trim());
+      form.append("sheet", auxInspect?.sheet || "");
+      form.append("exclude", JSON.stringify(Object.keys(auxExclude).filter((k) => auxExclude[k])));
+      const res = await api.post("/product/aux-tables/import", form, { timeout: 300000 });
+      setToast({ type: "success", title: "Tabla auxiliar guardada", message: `${res.data.name}: ${res.data.rows} filas, ${res.data.columns.length} columnas (local, de prueba).` });
+      setAuxInspect(null);
+      setAuxFile(null);
+      await loadAuxTables();
+      setEnrichDraft({ ...emptyEnrich, table: res.data.name });
+    } catch (err) {
+      setToast({ type: "error", title: "No se pudo importar", message: err.response?.data?.detail || err.message });
+    } finally {
+      setAuxBusy(false);
+    }
+  };
+
+  const saveEnrichments = (list) => {
+    setEnrichments(list);
+    const code = (productCode || "").trim().toUpperCase();
+    if (code) localStorage.setItem(`datax_enrichments_${code}`, JSON.stringify(list));
+  };
+
+  // Guarda el cruce: sus columnas pasan a la estructura del producto (texto) con su nombre de presentación
+  const handleSaveEnrichment = (draft = enrichDraft) => {
+    const d = draft;
+    const cols = Object.fromEntries(Object.entries(d.columns).filter(([, v]) => v && v.trim()).map(([k, v]) => [k, v.trim()]));
+    if (!d.table || !d.df_key || !d.aux_key || !Object.keys(cols).length) {
+      setToast({ type: "warning", title: "Cruce incompleto", message: "Elige tabla, columna del producto, columna clave y al menos una columna a agregar." });
+      return;
+    }
+    const aliases = {};
+    (d.aliasesText || "").split("\n").forEach((line) => {
+      const m = line.split("=>");
+      if (m.length === 2 && m[0].trim() && m[1].trim()) aliases[m[0].trim()] = m[1].trim();
+    });
+    const cfg = { table: d.table, df_key: d.df_key, aux_key: d.aux_key, columns: cols, use_aux_name: d.use_aux_name,
+      empty_value: d.empty_value, empty_values: d.empty_values || {}, aliases, aliasesText: d.aliasesText, aliasesCsv: d.aliasesCsv };
+    const list = [...enrichments.filter((e) => !(e.table === cfg.table && e.df_key === cfg.df_key)), cfg];
+    saveEnrichments(list);
+    const names = new Set(businessColumns.map((c) => c.name));
+    const added = Object.values(cols).filter((n) => !names.has(n)).map((n) => ({ name: n, type: "text" }));
+    if (added.length) setBusinessColumns([...businessColumns, ...added]);
+    const newAliases = { ...csvAliases };
+    Object.entries(cols).forEach(([src, dst]) => { if (d.aliasesCsv?.[src]) newAliases[dst] = d.aliasesCsv[src]; });
+    setCsvAliases(newAliases);
+    setToast({ type: "success", title: "Cruce guardado", message: `Se agregan ${Object.keys(cols).length} columna(s) desde ${d.table}. Vuelve a generar o comparar.` });
+  };
+
+  // Configura el cruce solo: clave, columnas a agregar, nombres y encabezados (de la base de referencia) y
+  // equivalencias seguras. Luego lo guarda. Solo lectura sobre la migración y la referencia.
+  const handleAuxAutoConfig = async () => {
+    setAuxSuggesting(true);
+    setAuxSuggest(null);
+    try {
+      const res = await api.post("/product/aux-tables/suggest", {
+        ...buildCsvRequest({ enrichments: [] }),
+        aux_table: enrichDraft.table || "",
+        reference: refDb && refDbTable ? { db_id: refDb.db_id, table: refDbTable } : null,
+      }, { timeout: 600000 });
+      const r = res.data;
+      setAuxSuggest(r);
+      if (!r.ok) {
+        setToast({ type: "warning", title: "No se pudo configurar solo", message: r.error });
+        return;
+      }
+      const draft = {
+        ...emptyEnrich, table: r.table, df_key: r.df_key, aux_key: r.aux_key, columns: r.columns,
+        aliasesCsv: r.headers || {}, use_aux_name: r.use_aux_name, empty_value: r.empty_value || "", empty_values: r.empty_values || {},
+        aliasesText: Object.entries(r.aliases || {}).map(([a, b]) => `${a} => ${b}`).join("\n"),
+      };
+      setEnrichDraft(draft);
+      if (Object.keys(r.columns || {}).length) handleSaveEnrichment(draft);
+    } catch (err) {
+      setToast({ type: "error", title: "No se pudo configurar solo", message: err.response?.data?.detail || err.message });
+    } finally {
+      setAuxSuggesting(false);
+    }
+  };
+
+  const handleRefDbUpload = async (file) => {
+    if (!file) return;
+    setRefDbUploading(true);
+    setClientCmp(null);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("product_code", (productCode || "").trim().toUpperCase());
+      const res = await api.post("/product/reference-db", form, { timeout: 600000 });
+      applyRefDb(res.data);
+    } catch (err) {
+      setToast({ type: "error", title: "No se pudo leer la base SQLite", message: err.response?.data?.detail || err.message });
+    } finally {
+      setRefDbUploading(false);
+    }
+  };
+
+  const loadRefDbView = async (table = refDbTable, offset = 0) => {
+    if (!refDb || !table) return;
+    setRefDbViewLoading(true);
+    try {
+      const res = await api.get(`/product/reference-db/${refDb.db_id}/table/${encodeURIComponent(table)}`,
+        { params: { limit: 100, offset } });
+      setRefDbView((prev) => (offset > 0 && prev?.table === table ? { ...res.data, total_rows: prev.total_rows } : res.data));
+    } catch (err) {
+      setToast({ type: "error", title: "No se pudo leer la tabla", message: err.response?.data?.detail || err.message });
+    } finally {
+      setRefDbViewLoading(false);
     }
   };
 
@@ -708,17 +1010,99 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
       setCurrencyTo(fx.to);
     }
     // Volver a comparar con lo recién aplicado (el estado de React aún no se actualizó)
-    const filterRulesDict = {}, cleanRulesDict = {};
-    Object.entries(newMeta).forEach(([r, m]) => {
-      if (m?.filter_rules?.length) filterRulesDict[r] = m.filter_rules;
-      if (m?.clean_rules?.length) cleanRulesDict[r] = m.clean_rules;
-    });
+    const { filterRulesDict, cleanRulesDict } = buildRulesDicts(newMeta);
     setToast({ type: "success", title: "Correcciones aplicadas",
       message: `${chosen.length} corrección(es) aplicadas en ${[...touched].join(", ") || "el producto"}. Comparando de nuevo...` });
     await handleClientCompare({
       filter_rules: filterRulesDict, clean_rules: cleanRulesDict, csv_options: opts,
       business_columns: biz.filter((c) => c.name?.trim()), aliases: newAliases, currency: fx,
     });
+  };
+
+  // Arma todo solo: mapeo, tabla auxiliar, reglas, encabezados y formato salen de la migración y de la tabla de
+  // referencia; luego lo compara. Reemplaza la configuración en pantalla; no guarda archivos ni escribe en la base.
+  const handleAutoBuild = async () => {
+    const code = (productCode || "").trim().toUpperCase();
+    if (!code || !selectedReports.length) {
+      setToast({ type: "warning", title: "Faltan datos", message: "Escribe el código del producto y agrega el reporte de la migración." });
+      return;
+    }
+    if (!refDb || !refDbTable) {
+      setToast({ type: "warning", title: "Falta la referencia", message: "Conecta la base de ejemplo y elige la tabla." });
+      return;
+    }
+    setAutoBuilding(true);
+    setAutoBuild(null);
+    setRobotKey("");
+    try {
+      const res = await api.post("/product/auto-build", {
+        product_code: code, product_name: csvProductName, reports: selectedReports,
+        reference: { db_id: refDb.db_id, table: refDbTable }, aux_table: autoAuxTable,
+      }, { timeout: 600000 });
+      const { config: c, comparison, suggestion } = res.data;
+      setSelectMappings((prev) => ({ ...prev, ...Object.fromEntries(Object.entries(c.select_mappings)
+        .map(([rep, m]) => [rep, Object.entries(m).map(([src, dst]) => ({ src, dst }))])) }));
+      setBusinessColumns(c.business_columns);
+      setProfileMeta(Object.fromEntries(c.reports.map((rep) => [rep, {
+        clean_rules: c.clean_rules?.[rep] || [], filter_rules: c.filter_rules?.[rep] || [], inferred_pairs: [] }])));
+      saveEnrichments((c.enrichments || []).map((e) => ({ ...e, aliasesCsv: e.headers || {},
+        aliasesText: Object.entries(e.aliases || {}).map(([a, b]) => `${a} => ${b}`).join("\n") })));
+      setAuxSuggest(suggestion);
+      setCsvAliases(c.aliases);
+      setCsvOptions(c.csv_options || {});
+      setCsvFrequency(c.data_frequency);
+      setCsvIncludeTime(true);
+      setCsvCurrency(null);
+      setUseCurrencyExchange(false);
+      setCsvSqlEdited(false);
+      setCsvResult(null);
+      setRefDbFrom(res.data.date_from);
+      setRefDbTo(res.data.date_to);
+      setClientCmp(comparison);
+      setClientFixSel({});
+      setAutoBuild({ ...res.data, code });
+    } catch (err) {
+      setToast({ type: "error", title: "No se pudo armar el producto", message: err.response?.data?.detail || err.message });
+    } finally {
+      setAutoBuilding(false);
+    }
+  };
+
+  // Guarda las filas del producto en DATA_DB_<PAIS>.datasets (prueba). Si la tabla ya existe, pide confirmación.
+  const handleSaveDataset = async (overwrite = false) => {
+    setDatasetSaving(true);
+    setDatasetSaved(null);
+    try {
+      const res = await api.post("/product/save-dataset",
+        { ...buildCsvRequest(), table_name: datasetName.trim(), overwrite }, { timeout: 600000 });
+      setDatasetSaved(res.data);
+    } catch (err) {
+      const detail = err.response?.data?.detail || err.message;
+      if (err.response?.status === 409 && !overwrite) {
+        if (window.confirm(`${detail}\n\n¿Reemplazarla con los datos actuales?`)) await handleSaveDataset(true);
+      } else {
+        setToast({ type: "error", title: "No se guardó el producto", message: detail });
+      }
+    } finally {
+      setDatasetSaving(false);
+    }
+  };
+
+  const handleCsvDownload = async () => {
+    setCsvDownloading(true);
+    try {
+      const res = await api.post("/product/csv-download", buildCsvRequest(), { timeout: 600000, responseType: "blob" });
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${(productCode || "").trim().toUpperCase()}_plus.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setToast({ type: "error", title: "No se pudo descargar el CSV", message: err.message });
+    } finally {
+      setCsvDownloading(false);
+    }
   };
 
   const handleGenerateArtifacts = async () => {
@@ -751,12 +1135,9 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
           };
         });
 
-      const filterRulesDict = {};
-      const cleanRulesDict = {};
+      const { filterRulesDict, cleanRulesDict } = buildRulesDicts();
       const scaleFactorsDict = {};
       Object.entries(profileMeta).forEach(([rep, meta]) => {
-        if (meta?.filter_rules?.length) filterRulesDict[rep] = meta.filter_rules;
-        if (meta?.clean_rules?.length) cleanRulesDict[rep] = meta.clean_rules;
         if (meta?.scale_factor && Number(meta.scale_factor) !== 1) scaleFactorsDict[rep] = Number(meta.scale_factor);
       });
 
@@ -774,6 +1155,7 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
         currency_to: currencyTo,
         data_frequency: csvFrequency,
         scale_factors: scaleFactorsDict,
+        enrichments,
       });
 
       const d = res.data;
@@ -788,10 +1170,11 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
       if (repKeys.length > 0) setActiveCodeReport(repKeys[0]);
       setActiveCodeTab(productType === "dbt" ? "dbt" : productType === "star" ? "py" : "sql");
       setActiveTab("code");
+      setRobotKey(`${d.product_code}|${productType}`);
       setToast({
         type: "success",
-        title: "Artefactos generados",
-        message: `Plantillas listas para ${d.product_code} (${productType.toUpperCase()}).`,
+        title: "Código creado",
+        message: `Robot ${d.product_code} (${productType.toUpperCase()}) listo para revisar. Todavía no se guardó.`,
       });
     } catch (err) {
       setToast({
@@ -893,6 +1276,84 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
     setToast({ type: "info", title: "Copiado", message: `${label} copiado al portapapeles.` });
   };
 
+  // ---- Flujo guiado de 4 pasos ----
+  const clearBuild = () => {
+    setAutoBuild(null);
+    setNameSuggestions({});
+    setCsvResult(null);
+    setClientCmp(null);
+    setDatasetSaved(null);
+    setRobotKey("");
+  };
+
+  const resetConfig = () => {
+    clearBuild();
+    setProfileMeta({});
+    setEnrichments([]);
+    setCsvAliases({});
+    setCsvOptions({});
+    setCsvCurrency(null);
+    setCsvSqlEdited(false);
+    setUseCurrencyExchange(false);
+    setDatasetName("");
+  };
+
+  const startNewProduct = () => {
+    resetConfig();
+    setSelectedReports([]);
+    setSelectMappings({});
+    setProductCode("");
+    if (productType === "star") setProductType("python");
+    setFlowMode("new");
+    setAdvanced(false);
+  };
+
+  const guidedAddReport = (code) => {
+    resetConfig();
+    if (!selectedReports.length) {
+      const m = code.match(/^D_([A-Z]{2})_(\d+)/); // D_BO_000000578_01 -> DB_BO_000578
+      setProductCode(m ? `DB_${m[1]}_${m[2].slice(-6)}` : "");
+    }
+    addReport(code);
+  };
+
+  const guidedRename = (rep, src, value) => {
+    const name = value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "");
+    const pairs = selectMappings[rep] || [];
+    const old = pairs.find((x) => x.src === src)?.dst;
+    if (name === old) return name === value;
+    if (!name || pairs.some((x) => x.dst === name)) {
+      setToast({ type: "warning", title: "Nombre no válido", message: name ? `Ya hay otra columna llamada ${name}.` : "Escribe un nombre para la columna." });
+      return false;
+    }
+    setSelectMappings((prev) => ({ ...prev, [rep]: pairs.map((x) => (x.src === src ? { ...x, dst: name } : x)) }));
+    setBusinessColumns((prev) => prev.map((c) => (c.name === old ? { ...c, name } : c)));
+    // El encabezado propuesto era para el nombre anterior: se arma de nuevo con el nuevo
+    setCsvAliases((prev) => { const { [old]: _old, ...rest } = prev; return rest; });
+    guidedToggleColumn(old, true); // si le puso nombre es porque la quiere en el producto
+    return true;
+  };
+
+  const guidedToggleColumn = (name, visible) => setCsvOptions((prev) => {
+    const rest = (prev.hidden || []).filter((h) => h !== name);
+    return { ...prev, hidden: visible ? rest : [...rest, name] };
+  });
+
+  const guidedNames = () => {
+    const sug = nameSuggestions[selectedReports[0]];
+    if (!sug) return [];
+    const samples = Object.fromEntries((sug.suggestions || []).map((x) => [x.src, x.samples || []]));
+    return (selectMappings[selectedReports[0]] || []).filter((x) => x.dst)
+      .map((x) => ({ ...x, samples: samples[x.src], hidden: (csvOptions.hidden || []).includes(x.dst) }));
+  };
+
+  // Si en opciones avanzadas se cambia algo, el resumen del paso 3 ya no corresponde
+  const { product_code: _pc, product_name: _pn, ...deliveredConfig } = buildCsvRequest();
+  const signature = JSON.stringify(deliveredConfig);
+  useEffect(() => {
+    if (autoBuild || csvResult) setBuiltSignature(signature);
+  }, [autoBuild, csvResult]);
+
   const existingList = existingSource === "v2" ? v2Products : v1Products;
   const countryCode = (productCode.match(/^[A-Z]+_([A-Z]{2})_/i)?.[1] || "BO").toLowerCase();
 
@@ -947,6 +1408,15 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
     else if (currentTabMeta.id === "dag") setDagPy(val || "");
   };
 
+  const robotFiles = [];
+  if (productType === "python" && sqlSkeleton) robotFiles.push({ path: `models/product/${productCode}/${productCode}.sql`, content: sqlSkeleton });
+  if (productType !== "dbt") Object.entries(reportScripts).forEach(([rep, c]) => robotFiles.push({ path: `models/product/${productCode}/${rep}.py`, content: c }));
+  if (productType === "dbt") {
+    robotFiles.push({ path: `dbt/product/models/marts/${productCode}.sql`, content: dbtMartSql });
+    robotFiles.push({ path: "dbt/product/models/schema.yml", content: schemaYmlSnippet, manual: true });
+  }
+  if (dagPy && saveDagOption) robotFiles.push({ path: `dags/${countryCode}/product/${productCode}.py`, content: dagPy });
+
   const combinedLogs = [
     ...externalLogs,
     ...localLogs.map((l) => (typeof l === "string" ? { message: l, level: "info" } : l)),
@@ -962,13 +1432,11 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
           <div className="flex items-center gap-2.5">
             <Layers className="w-6 h-6 text-[#024ad8]" />
             <h1 className="text-2xl font-bold tracking-tight text-[#1a1a1a]">
-              Robots de Producto
+              Producto
             </h1>
-            <Badge variant="primary">FASE 4 · DB_...</Badge>
-            <Badge variant="outline">Fase 1 Base</Badge>
           </div>
           <p className="text-sm text-[#636363] mt-1">
-            Crea nuevos productos analíticos (Python, DBT o Modelo Estrella) o importa existentes desde V2/V1.
+            {advanced ? "Todo el detalle del producto, para ajustarlo a mano." : "Convierte un reporte migrado en el producto final, en 4 pasos."}
           </p>
         </div>
 
@@ -976,25 +1444,25 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
           <div className="inline-flex rounded-[4px] border border-[#dcdcdc] bg-[#f7f7f7] p-0.5">
             <button
               type="button"
-              onClick={() => setFlowMode("new")}
+              onClick={startNewProduct}
               className={`px-3 py-1.5 text-xs font-semibold rounded-[3px] transition-colors ${
                 flowMode === "new"
                   ? "bg-[#1a1a1a] text-white"
                   : "text-[#3d3d3d] hover:text-[#1a1a1a]"
               }`}
             >
-              Crear desde Cero
+              Crear nuevo
             </button>
             <button
               type="button"
-              onClick={() => setFlowMode("existing")}
+              onClick={() => { setFlowMode("existing"); setAdvanced(true); }}
               className={`px-3 py-1.5 text-xs font-semibold rounded-[3px] transition-colors ${
                 flowMode === "existing"
                   ? "bg-[#1a1a1a] text-white"
                   : "text-[#3d3d3d] hover:text-[#1a1a1a]"
               }`}
             >
-              Cargar Existente ({v2Products.length + v1Products.length})
+              Abrir existente ({v2Products.length + v1Products.length})
             </button>
           </div>
 
@@ -1078,6 +1546,37 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
         </div>
       )}
 
+      {!advanced && (
+        <GuidedProduct
+          availableReports={availableReports} loadingOverview={loadingOverview} selectedReports={selectedReports}
+          onAddReport={guidedAddReport} onRemoveReport={(c) => { resetConfig(); removeReport(c); }}
+          useExample={useExample} setUseExample={(v) => { setUseExample(v); resetConfig(); }}
+          refDb={refDb} refDbTable={refDbTable} onChangeExample={(t) => { clearBuild(); setRefDbTable(t); }}
+          refPg={refPg} setRefPg={setRefPg} refDbUploading={refDbUploading} onConnect={handleRefPgConnect}
+          productType={productType} setProductType={setProductType} productCode={productCode} setProductCode={setProductCode}
+          auxTables={auxTables} autoAuxTable={autoAuxTable} setAutoAuxTable={setAutoAuxTable}
+          autoBuilding={autoBuilding} autoBuild={autoBuild} onBuild={handleAutoBuild} onChangeChoice={clearBuild}
+          suggestingNames={suggestingNames} onSuggest={() => handleSuggestNames(selectedReports[0])}
+          namePairs={guidedNames()} onToggleColumn={guidedToggleColumn}
+          onRename={(src, v) => guidedRename(selectedReports[0], src, v)} onEditNames={() => { setCsvResult(null); setRobotKey(""); setDatasetSaved(null); }}
+          csvLoading={csvLoading} csvResult={csvResult} onPreview={() => handleCsvPreview(false)}
+          configChanged={Boolean(builtSignature) && builtSignature !== signature}
+          csvDownloading={csvDownloading} onDownload={handleCsvDownload}
+          datasetName={datasetName} setDatasetName={setDatasetName} datasetSaving={datasetSaving} datasetSaved={datasetSaved} onSaveDataset={() => handleSaveDataset()}
+          generating={generating} onGenerate={handleGenerateArtifacts} robotFiles={robotFiles}
+          robotReady={robotKey !== "" && robotKey === `${productCode.trim()}|${productType}`} onCopy={copyToClipboard}
+          targetRepo={targetRepo} setTargetRepo={setTargetRepo} saveDag={saveDagOption} setSaveDag={setSaveDagOption}
+          saving={saving} onSaveRobot={() => handleSaveToRepo(false)}
+          onAdvanced={() => setAdvanced(true)}
+        />
+      )}
+
+      {advanced && flowMode === "new" && (
+        <button type="button" onClick={() => { setAdvanced(false); if (productType === "star") setProductType("python"); }}
+          className="text-sm font-semibold text-[#024ad8]">← Volver a los 4 pasos</button>
+      )}
+
+      {advanced && (<>
       {/* Sub-navigation Tabs */}
       <div className="flex items-center gap-2 border-b border-[#e8e8e8]">
         {[
@@ -1112,7 +1611,7 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
         <div className="space-y-6">
           {/* Selector de Tipo de Producto */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {PRODUCT_TYPES.map((pt) => {
+            {PRODUCT_TYPES.filter((pt) => pt.id !== "star" || productType === "star").map((pt) => {
               const selected = productType === pt.id;
               return (
                 <button
@@ -2104,22 +2603,296 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
               </div>
             </div>
 
+            {/* Tablas auxiliares de prueba: columnas que la migración no trae (ej. catálogo de estaciones) */}
+            <div className="hp-card p-4 space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-bold text-[#1a1a1a]">Tabla auxiliar (enriquecer el producto)</h3>
+                <span className="text-[11px] text-[#636363]">Se guarda en <code>{auxLocation || "DATA_DB_BO.data_aux_prod"}</code> (solo tablas <code>aux_*</code>): la migración no se modifica.</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input type="file" accept=".xlsx,.xls,.xlsm,.csv" className="text-[11px]" disabled={auxBusy}
+                  onChange={(e) => handleAuxInspect(e.target.files?.[0] || null)} />
+                {auxInspect && (
+                  <>
+                    <input type="text" value={auxName} onChange={(e) => setAuxName(e.target.value)} placeholder="nombre (ej. SENAMHI AUX)" className="h-8 px-2 text-[11px] border border-[#dcdcdc] rounded-[4px] bg-white w-[170px] font-mono" />
+                    <button type="button" disabled={auxBusy} onClick={handleAuxImport} className="hp-btn hp-btn-primary text-[11px] h-8 px-3">
+                      <Save className="w-3.5 h-3.5" /><span>{auxBusy ? "Guardando..." : "Guardar como tabla auxiliar"}</span>
+                    </button>
+                  </>
+                )}
+              </div>
+              {auxInspect && (
+                <div className="space-y-1">
+                  <div className="text-[11px] text-[#636363]">{auxInspect.rows} filas. Desmarca las columnas que NO quieres guardar (por ejemplo, datos personales):</div>
+                  <div className="overflow-auto max-h-56 border border-[#e8e8e8] rounded bg-white">
+                    <table className="w-full text-[10px]">
+                      <thead className="sticky top-0 bg-[#f7f7f7]"><tr><th className="p-1 text-left">Guardar</th><th className="p-1 text-left">Columna</th><th className="p-1 text-left">Con dato</th><th className="p-1 text-left">Distintos</th><th className="p-1 text-left">Ejemplos</th></tr></thead>
+                      <tbody>
+                        {auxInspect.columns.map((c) => (
+                          <tr key={c.column} className="border-t border-[#f0f0f0]">
+                            <td className="p-1"><input type="checkbox" checked={!auxExclude[c.column]} onChange={(e) => setAuxExclude({ ...auxExclude, [c.column]: !e.target.checked })} /></td>
+                            <td className="p-1 font-mono">{c.column}</td><td className="p-1">{c.filled}</td><td className="p-1">{c.distinct}</td>
+                            <td className="p-1 font-mono">{c.examples.join(" · ")}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+              {auxTables.length > 0 && (() => {
+                const d = enrichDraft;
+                const at = auxTables.find((t) => t.name === d.table);
+                return (
+                  <div className="space-y-2 p-2.5 rounded-[6px] border border-[#e8e8e8] bg-[#fafafa]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="text-[11px] font-semibold">Cruce con el producto</div>
+                      <button type="button" disabled={auxSuggesting} onClick={handleAuxAutoConfig} className="hp-btn hp-btn-primary text-[11px] h-8 px-3">
+                        <Sparkles className="w-3.5 h-3.5" /><span>{auxSuggesting ? "Analizando..." : "Configurar automáticamente"}</span>
+                      </button>
+                      <span className="text-[10px] text-[#636363]">{refDb && refDbTable ? `Usa la referencia ${refDbTable} para elegir columnas y encabezados.` : "Conecta la base de referencia para que también elija las columnas."}</span>
+                    </div>
+                    {auxSuggest && (
+                      <div className="text-[11px] p-2 rounded border border-[#c9e0fc] bg-[#f4f8ff] space-y-0.5">
+                        {(auxSuggest.notes || []).map((n, i) => <div key={i}>• {n}</div>)}
+                        {(auxSuggest.doubtful || []).length > 0 && (
+                          <div className="pt-1">
+                            <div className="font-semibold">Sin cruce seguro (revisa; "usar" agrega la equivalencia y luego Guardar cruce):</div>
+                            {auxSuggest.doubtful.map((x) => (
+                              <div key={x.value} className="font-mono flex flex-wrap items-center gap-2">
+                                <span>{x.value}</span>
+                                {x.candidate ? (
+                                  <>
+                                    <span className="text-[#636363]">¿{x.candidate}? ({Math.round(x.ratio * 100)}%)</span>
+                                    <button type="button" className="underline" onClick={() => setEnrichDraft({ ...enrichDraft,
+                                      aliasesText: [enrichDraft.aliasesText, `${x.value} => ${x.candidate}`].filter(Boolean).join("\n") })}>usar</button>
+                                  </>
+                                ) : <span className="text-[#636363]">sin parecido en la tabla auxiliar</span>}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                      <select value={d.table} onChange={(e) => setEnrichDraft({ ...emptyEnrich, ...(enrichments.find((x) => x.table === e.target.value) || {}), table: e.target.value })} className="h-8 px-2 text-[11px] border border-[#dcdcdc] rounded-[4px] bg-white">
+                        <option value="">Tabla auxiliar…</option>
+                        {auxTables.map((t) => <option key={t.name} value={t.name}>{t.name} ({t.rows} filas)</option>)}
+                      </select>
+                      <span>cruzar la columna del producto</span>
+                      <select value={d.df_key} onChange={(e) => setEnrichDraft({ ...d, df_key: e.target.value })} className="h-8 px-2 text-[11px] border border-[#dcdcdc] rounded-[4px] bg-white">
+                        <option value="">…</option>
+                        {businessColumns.filter((c) => c.name?.trim()).map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+                      </select>
+                      <span>con</span>
+                      <select value={d.aux_key} onChange={(e) => setEnrichDraft({ ...d, aux_key: e.target.value })} className="h-8 px-2 text-[11px] border border-[#dcdcdc] rounded-[4px] bg-white" disabled={!at}>
+                        <option value="">…</option>
+                        {(at?.columns || []).map((c) => <option key={c} value={c}>{c}</option>)}
+                      </select>
+                      <label className="flex items-center gap-1"><input type="checkbox" checked={d.use_aux_name} onChange={(e) => setEnrichDraft({ ...d, use_aux_name: e.target.checked })} /> publicar el nombre como está en la tabla auxiliar</label>
+                      <label className="flex items-center gap-1">vacío =<input type="text" value={d.empty_value} onChange={(e) => setEnrichDraft({ ...d, empty_value: e.target.value, empty_values: {} })} className="h-8 px-2 text-[11px] border border-[#dcdcdc] rounded-[4px] bg-white w-[60px]" /></label>
+                    </div>
+                    {at && (
+                      <div className="overflow-auto max-h-64 border border-[#e8e8e8] rounded bg-white">
+                        <table className="w-full text-[10px]">
+                          <thead className="sticky top-0 bg-[#f7f7f7]"><tr><th className="p-1 text-left">Columna auxiliar</th><th className="p-1 text-left">Nombre en el producto (vacío = no agregar)</th><th className="p-1 text-left">Encabezado en el CSV</th></tr></thead>
+                          <tbody>
+                            {at.columns.filter((c) => c !== d.aux_key).map((c) => (
+                              <tr key={c} className="border-t border-[#f0f0f0]">
+                                <td className="p-1 font-mono">{c}</td>
+                                <td className="p-1"><input type="text" value={d.columns[c] || ""} placeholder="ej. departamento"
+                                  onChange={(e) => setEnrichDraft({ ...d, columns: { ...d.columns, [c]: e.target.value.replace(/[^A-Za-z0-9_]/g, "_").toLowerCase() } })} className="h-8 px-2 text-[11px] border border-[#dcdcdc] rounded-[4px] bg-white w-full font-mono" /></td>
+                                <td className="p-1"><input type="text" value={d.aliasesCsv?.[c] || ""} placeholder="ej. Departamento"
+                                  onChange={(e) => setEnrichDraft({ ...d, aliasesCsv: { ...(d.aliasesCsv || {}), [c]: e.target.value } })} className="h-8 px-2 text-[11px] border border-[#dcdcdc] rounded-[4px] bg-white w-full" /></td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                    <div className="text-[11px]">Equivalencias manuales (una por línea: <code>nombre en la migración =&gt; nombre en la tabla auxiliar</code>):</div>
+                    <textarea value={d.aliasesText} onChange={(e) => setEnrichDraft({ ...d, aliasesText: e.target.value })} rows={3}
+                      className="w-full p-2 text-[11px] font-mono border border-[#dcdcdc] rounded-[4px] bg-white" placeholder="Corralmayu_m (Gprs) => Corralmayu_M (GPRS)" />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button type="button" onClick={() => handleSaveEnrichment()} className="hp-btn hp-btn-ink text-[11px] h-8 px-3"><Check className="w-3.5 h-3.5" /><span>Guardar cruce</span></button>
+                      {enrichments.map((e) => (
+                        <span key={`${e.table}-${e.df_key}`} className="inline-flex items-center gap-1 text-[10px] px-2 py-1 rounded border border-[#c9e0fc] bg-[#f4f8ff]">
+                          <button type="button" className="underline" onClick={() => setEnrichDraft({ ...emptyEnrich, ...e })}>{e.table}: {e.df_key} ↔ {e.aux_key} (+{Object.keys(e.columns).length})</button>
+                          <button type="button" title="Quitar cruce" onClick={() => saveEnrichments(enrichments.filter((x) => x !== e))}><Trash2 className="w-3 h-3" /></button>
+                        </span>
+                      ))}
+                    </div>
+                    {(() => {
+                      const full = clientCmp?.reference_info?.enrichment;
+                      const st = full || csvResult?.preview?.enrichment;
+                      if (!st) return null;
+                      return Object.entries(st).map(([rep, list]) => (list || []).map((x, i) => (
+                        <div key={`${rep}-${i}`} className={`text-[11px] p-2 rounded border ${x.error || x.sin_cruce ? "border-[#f3d9a4] bg-[#fff8e8] text-[#7a4b00]" : "border-[#b7e1c1] bg-[#f1faf3] text-[#1e6b34]"}`}>
+                          <strong>{rep}</strong> · {x.table}{full ? "" : " (solo la muestra de la vista previa)"}: {x.error ? x.error : `${x.keys} valores de ${x.df_key}: ${x.exacto} exactos, ${x.normalizado} normalizados, ${x.equivalencia} por equivalencia, ${x.sin_cruce} sin cruce (${x.rows_without_match} filas quedan vacías).`}
+                          {(x.unmatched || []).length > 0 && <div className="font-mono mt-1">Sin cruce: {x.unmatched.join(" · ")}</div>}
+                        </div>
+                      )));
+                    })()}
+                  </div>
+                );
+              })()}
+            </div>
+
             {/* Comparación con el CSV que recibe el cliente */}
             <div className="hp-card p-4 space-y-3">
               <div className="flex flex-wrap items-center gap-3">
                 <h3 className="text-sm font-bold text-[#1a1a1a]">Comparar con la muestra de Analyze (CSV o Excel)</h3>
                 <input type="file" accept=".csv,text/csv,.xlsx,.xls" className="text-[11px]"
                   onChange={(e) => { setClientCsvFile(e.target.files?.[0] || null); setClientCmp(null); }} />
-                <button type="button" disabled={clientCmpLoading || !clientCsvFile} onClick={() => handleClientCompare({}, false)}
+                <button type="button" disabled={clientCmpLoading || !clientCsvFile} onClick={() => handleClientCompare({}, "file")}
                   className="hp-btn hp-btn-primary text-[11px] h-8 px-3">
                   <Search className="w-3.5 h-3.5" />
                   <span>{clientCmpLoading ? "Comparando..." : "Comparar con la muestra"}</span>
                 </button>
-                <button type="button" disabled={clientCmpLoading} onClick={() => handleClientCompare({}, true)}
+                <button type="button" disabled={clientCmpLoading} onClick={() => handleClientCompare({}, "core")}
                   className="hp-btn hp-btn-ink text-[11px] h-8 px-3" title="Sin archivo: usa lo publicado en DB_DATA_CORE para el cubo del reporte">
                   <Database className="w-3.5 h-3.5" />
                   <span>Comparar con DB_DATA_CORE</span>
                 </button>
+              </div>
+              {/* Base SQLite de referencia: el producto final que debemos lograr (la migración es la materia prima) */}
+              <div className="space-y-2 p-3 rounded-[6px] border border-[#c9e0fc] bg-[#f8fbff]">
+                <div className="text-[11px] font-semibold text-[#0e3191]">
+                  Producto final a lograr (base de referencia) <span className="font-normal text-[#636363]">· solo lectura · su tabla es una muestra: manda en columnas (nombre, orden y tipo) y en los valores de las filas que trae</span>
+                </div>
+                <div className="flex items-center gap-1 text-[11px]">
+                  {[["postgres", "PostgreSQL"], ["sqlite", "SQLite"]].map(([k, label]) => (
+                    <button key={k} type="button" onClick={() => setRefDbKind(k)}
+                      className={`px-2.5 h-7 rounded-[4px] border ${refDbKind === k ? "border-[#024ad8] bg-[#024ad8] text-white" : "border-[#dcdcdc] bg-white text-[#1a1a1a]"}`}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {refDbKind === "postgres" ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input type="text" value={refPg.host} onChange={(e) => setRefPg({ ...refPg, host: e.target.value })} placeholder="host" className="h-8 px-2 text-[11px] border border-[#dcdcdc] rounded-[4px] bg-white w-[130px] font-mono" />
+                    <input type="number" value={refPg.port} onChange={(e) => setRefPg({ ...refPg, port: e.target.value })} placeholder="puerto" className="h-8 px-2 text-[11px] border border-[#dcdcdc] rounded-[4px] bg-white w-[80px] font-mono" />
+                    <input type="text" value={refPg.database} onChange={(e) => setRefPg({ ...refPg, database: e.target.value })} placeholder="base de datos" className="h-8 px-2 text-[11px] border border-[#dcdcdc] rounded-[4px] bg-white w-[150px] font-mono" />
+                    <input type="text" value={refPg.schema_name} onChange={(e) => setRefPg({ ...refPg, schema_name: e.target.value })} placeholder="esquema (vacío = todos)" className="h-8 px-2 text-[11px] border border-[#dcdcdc] rounded-[4px] bg-white w-[110px] font-mono" />
+                    <input type="text" value={refPg.user} onChange={(e) => setRefPg({ ...refPg, user: e.target.value })} placeholder="usuario" autoComplete="off" className="h-8 px-2 text-[11px] border border-[#dcdcdc] rounded-[4px] bg-white w-[120px] font-mono" />
+                    <input type="password" value={refPg.password} onChange={(e) => setRefPg({ ...refPg, password: e.target.value })}
+                      onKeyDown={(e) => { if (e.key === "Enter") handleRefPgConnect(); }}
+                      placeholder="contraseña (vacía = REF_DB_PASS)" autoComplete="new-password" className="h-8 px-2 text-[11px] border border-[#dcdcdc] rounded-[4px] bg-white w-[190px]" />
+                    <button type="button" disabled={refDbUploading} onClick={handleRefPgConnect} className="hp-btn hp-btn-ink text-[11px] h-8 px-3">
+                      <Database className="w-3.5 h-3.5" />
+                      <span>{refDbUploading ? "Conectando..." : "Conectar"}</span>
+                    </button>
+                    <span className="w-full text-[10px] text-[#636363]">Solo lectura. La contraseña no se guarda en disco: queda en memoria del servidor (si se reinicia, escríbela de nuevo o ponla en <code>REF_DB_PASS</code> del .env).</span>
+                  </div>
+                ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  <input type="text" value={refDbPath} onChange={(e) => setRefDbPath(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") handleRefDbConnect(); }}
+                    placeholder="Ruta en el servidor, ej. E:\datos\producto_final.sqlite (con Docker: output/...)"
+                    className="h-8 px-2 text-[11px] border border-[#dcdcdc] rounded-[4px] bg-white flex-1 min-w-[280px] font-mono" />
+                  <button type="button" disabled={refDbUploading} onClick={handleRefDbConnect} className="hp-btn hp-btn-ink text-[11px] h-8 px-3">
+                    <Database className="w-3.5 h-3.5" />
+                    <span>{refDbUploading ? "Conectando..." : "Conectar"}</span>
+                  </button>
+                  <span className="text-[11px] text-[#636363]">o subir:</span>
+                  <input type="file" accept=".sqlite,.sqlite3,.db,.db3" className="text-[11px] max-w-[200px]" disabled={refDbUploading}
+                    onChange={(e) => handleRefDbUpload(e.target.files?.[0] || null)} />
+                </div>
+                )}
+                {refDb && (
+                  <>
+                    <div className="text-[10px] text-[#636363]">
+                      Conectada: <code>{refDb.path}</code>{refDb.size_mb != null ? ` · ${refDb.size_mb} MB` : ""} · {refDb.tables.length} tabla(s)
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select value={refDbTable} onChange={(e) => { setRefDbTable(e.target.value); setClientCmp(null); setRefDbView(null); }}
+                        className="h-8 px-2 text-[11px] border border-[#dcdcdc] rounded-[4px] bg-white max-w-[360px]">
+                        <option value="">Elige la tabla del producto final…</option>
+                        {refDb.tables.map((t) => (
+                          <option key={t.name} value={t.name}>{t.name} ({t.rows_estimated ? "~" : ""}{t.rows ?? "?"} filas · {t.columns.length} columnas)</option>
+                        ))}
+                      </select>
+                      <button type="button" disabled={!refDbTable || refDbViewLoading}
+                        onClick={() => (refDbView?.table === refDbTable ? setRefDbView(null) : loadRefDbView())}
+                        className="hp-btn text-[11px] h-8 px-3 border border-[#dcdcdc] bg-white">
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>{refDbViewLoading ? "Leyendo..." : refDbView?.table === refDbTable ? "Ocultar tabla" : "Ver tabla"}</span>
+                      </button>
+                      <select value={refDbLevel} onChange={(e) => { setRefDbLevel(e.target.value); setClientCmp(null); }}
+                        className="h-8 px-2 text-[11px] border border-[#dcdcdc] rounded-[4px] bg-white"
+                        title="Con qué se compara la tabla: el CSV que recibe el cliente o la tabla del producto (database.<código>)">
+                        <option value="auto">Comparar con: detectar por columnas</option>
+                        <option value="csv">Comparar con: CSV plus del producto</option>
+                        <option value="tabla">Comparar con: tabla del producto</option>
+                      </select>
+                      <label className="flex items-center gap-1 text-[11px] text-[#636363]" title="Filas de la referencia que se comparan: las más recientes por fecha">
+                        Máx. filas
+                        <input type="number" min={100} step={10000} value={refDbMaxRows} onChange={(e) => setRefDbMaxRows(e.target.value)} className="h-8 px-2 text-[11px] border border-[#dcdcdc] rounded-[4px] bg-white w-[90px]" />
+                      </label>
+                      <label className="flex items-center gap-1 text-[11px] text-[#636363]" title="Opcional: solo ese tramo de la referencia (columna Fecha/tiempo)">
+                        Desde
+                        <input type="date" value={refDbFrom} onChange={(e) => setRefDbFrom(e.target.value)} className="h-8 px-2 text-[11px] border border-[#dcdcdc] rounded-[4px] bg-white" />
+                      </label>
+                      <label className="flex items-center gap-1 text-[11px] text-[#636363]">
+                        Hasta
+                        <input type="date" value={refDbTo} onChange={(e) => setRefDbTo(e.target.value)} className="h-8 px-2 text-[11px] border border-[#dcdcdc] rounded-[4px] bg-white" />
+                      </label>
+                      <button type="button" disabled={clientCmpLoading || !refDbTable} onClick={() => handleClientCompare({}, "sqlite")}
+                        className="hp-btn hp-btn-primary text-[11px] h-8 px-3">
+                        <Search className="w-3.5 h-3.5" />
+                        <span>{clientCmpLoading ? "Comparando..." : "Comparar con el producto final"}</span>
+                      </button>
+                    </div>
+                  </>
+                )}
+                {refDbView && refDbView.table === refDbTable && (
+                  <div className="space-y-2">
+                    <div className="overflow-auto border border-[#e8e8e8] rounded bg-white">
+                      <table className="w-full text-[10px]">
+                        <thead className="bg-[#f7f7f7]">
+                          <tr>
+                            <th className="text-left p-1">#</th><th className="text-left p-1">Columna</th>
+                            <th className="text-left p-1">Tipo (por los datos)</th><th className="text-left p-1">Tipo declarado</th>
+                            <th className="text-left p-1">Vacíos</th><th className="text-left p-1">Distintos</th><th className="text-left p-1">Ejemplos</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {refDbView.profile.map((p, i) => (
+                            <tr key={p.column} className="border-t border-[#f0f0f0]">
+                              <td className="p-1 text-[#636363]">{i + 1}</td><td className="p-1 font-mono font-semibold">{p.column}</td>
+                              <td className="p-1">{p.kind}</td><td className="p-1 text-[#636363]">{p.declared_type || "-"}</td>
+                              <td className="p-1">{p.empty}</td><td className="p-1">{p.distinct}</td>
+                              <td className="p-1 font-mono">{p.examples.join(" · ")}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <div className="overflow-auto max-h-72 border border-[#e8e8e8] rounded bg-white">
+                      <table className="text-[10px] whitespace-nowrap">
+                        <thead className="sticky top-0 bg-[#f7f7f7]">
+                          <tr>{refDbView.columns.map((c) => <th key={c} className="text-left p-1 font-mono">{c}</th>)}</tr>
+                        </thead>
+                        <tbody>
+                          {refDbView.rows.map((r, i) => (
+                            <tr key={i} className="border-t border-[#f0f0f0]">
+                              {refDbView.columns.map((c) => <td key={c} className="p-1 font-mono">{r[c]}</td>)}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <div className="flex items-center gap-2 text-[10px] text-[#636363]">
+                      <span>Filas {refDbView.total_rows ? refDbView.offset + 1 : 0}–{refDbView.offset + refDbView.rows.length} de {refDbView.total_rows ?? "?"}</span>
+                      <button type="button" disabled={refDbViewLoading || refDbView.offset === 0}
+                        onClick={() => loadRefDbView(refDbTable, Math.max(0, refDbView.offset - refDbView.limit))}
+                        className="hp-btn text-[10px] h-6 px-2 border border-[#dcdcdc] bg-white">Anterior</button>
+                      <button type="button" disabled={refDbViewLoading || refDbView.offset + refDbView.rows.length >= (refDbView.total_rows || 0)}
+                        onClick={() => loadRefDbView(refDbTable, refDbView.offset + refDbView.limit)}
+                        className="hp-btn text-[10px] h-6 px-2 border border-[#dcdcdc] bg-white">Siguiente</button>
+                    </div>
+                  </div>
+                )}
               </div>
               <p className="text-[11px] text-[#636363]">
                 Genera el CSV completo del producto (simulado, solo lectura) y lo compara con una referencia. Con el CSV del
@@ -2132,20 +2905,66 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
                 const corr = c.corrections || {};
                 const idn = c.identity;
                 const allEqual = idn ? idn.structure_identical && idn.data_identical : !(c.summary || []).length;
+                const refLabel = c.reference === "sqlite" ? "la base de referencia" : "Analyze";
                 return (
                   <div className="space-y-3 text-[11px]">
                     <div className="font-semibold">
                       Referencia: {c.reference === "db_data_core"
                         ? `DB_DATA_CORE · ${c.reference_info?.cube} · dataset ${c.reference_info?.dataset_id} (${c.reference_info?.name})`
-                        : `Muestra de Analyze · ${c.client_file || ""}`}
+                        : c.reference === "sqlite"
+                          ? `Base de referencia · ${c.reference_info?.file} · tabla ${c.reference_info?.table} (muestra de ${c.reference_info?.rows} filas${c.reference_info?.sample_info?.span ? `, ${c.reference_info.sample_info.span.join(" a ")}` : ""}) · comparada con ${c.reference_info?.level === "tabla" ? "la tabla del producto" : "el CSV plus"}${c.reference_info?.level !== c.reference_info?.detected_level ? "" : " (detectado)"} · nuestro: ${c.reference_info?.ours_source}`
+                          : `Muestra de Analyze · ${c.client_file || ""}`}
                     </div>
+                    {c.column_structure && (() => {
+                      const cs = c.column_structure;
+                      const tone = { ok: "text-[#1e6b34]", falta: "text-[#a50e0e]", nombre: "text-[#7a4b00]", orden: "text-[#7a4b00]", tipo: "text-[#a50e0e]" };
+                      return (
+                        <div className={`p-3 rounded border space-y-1.5 ${cs.identical ? "border-[#b7e1c1] bg-[#f1faf3]" : "border-[#f2b8b5] bg-[#fdf3f2]"}`}>
+                          <div className={`text-sm font-bold ${cs.identical ? "text-[#1e6b34]" : "text-[#a50e0e]"}`}>
+                            {cs.identical ? "Mismas columnas que el producto final" : `Columnas: ${cs.matched} de ${cs.ref_count} iguales al producto final`}
+                            <span className="font-normal text-[11px] text-[#636363]"> (nombre, posición y tipo · muestra de {c.reference_info?.rows} filas; nuestro producto tiene {c.reference_info?.our_rows})</span>
+                          </div>
+                          <div className="overflow-auto border border-[#e8e8e8] rounded bg-white">
+                            <table className="w-full text-[10px]">
+                              <thead className="bg-[#f7f7f7]">
+                                <tr><th className="text-left p-1">#</th><th className="text-left p-1">Producto final</th><th className="text-left p-1">Nuestro</th>
+                                  <th className="text-left p-1">Tipo final / nuestro</th><th className="text-left p-1">Estado</th><th className="text-left p-1">Ejemplos final · nuestro</th></tr>
+                              </thead>
+                              <tbody>
+                                {cs.columns.map((r) => (
+                                  <tr key={r.position} className="border-t border-[#f0f0f0] align-top">
+                                    <td className="p-1 text-[#636363]">{r.position}</td>
+                                    <td className="p-1 font-mono font-semibold">{r.column}</td>
+                                    <td className="p-1 font-mono">{r.ours || "—"}</td>
+                                    <td className="p-1">{r.ref_kind} / {r.our_kind || "—"}</td>
+                                    <td className={`p-1 font-semibold ${tone[r.status] || ""}`}>{r.status === "ok" ? "✓" : r.status}{r.notes.length ? <div className="font-normal">{r.notes.join(" ")}</div> : null}</td>
+                                    <td className="p-1 font-mono">{r.ref_examples.join(" · ")}<div className="text-[#636363]">{r.our_examples.join(" · ")}</div></td>
+                                  </tr>
+                                ))}
+                                {cs.extra.map((x) => (
+                                  <tr key={`extra-${x}`} className="border-t border-[#f0f0f0]">
+                                    <td className="p-1">+</td><td className="p-1">—</td><td className="p-1 font-mono">{x}</td><td className="p-1"></td>
+                                    <td className="p-1 font-semibold text-[#a50e0e]">sobra<div className="font-normal">No está en el producto final.</div></td><td className="p-1"></td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                    {c.reference_info?.timings && (
+                      <div className="text-[10px] text-[#636363]">
+                        Tiempos: {Object.entries(c.reference_info.timings).map(([k, v]) => `${k} ${v} s`).join(" · ")}
+                      </div>
+                    )}
                     {(c.reference_info?.notes || []).map((n, i) => (
                       <div key={i} className="p-2 rounded border border-[#f3d9a4] bg-[#fff8e8] text-[#7a4b00]">{n}</div>
                     ))}
                     {idn && (
                       <div className={`p-3 rounded border space-y-1.5 ${idn.structure_identical ? "border-[#b7e1c1] bg-[#f1faf3]" : "border-[#f2b8b5] bg-[#fdf3f2]"}`}>
                         <div className={`text-sm font-bold ${idn.structure_identical ? "text-[#1e6b34]" : "text-[#a50e0e]"}`}>
-                          {idn.structure_identical ? "Estructura IDÉNTICA a Analyze" : "La estructura NO es idéntica a Analyze"}
+                          {idn.structure_identical ? `Estructura IDÉNTICA a ${refLabel}` : `La estructura NO es idéntica a ${refLabel}`}
                           <span className="font-normal text-[11px] text-[#636363]"> (columnas, orden, filas, Año/Mes/Día, dimensiones)</span>
                         </div>
                         <div className={idn.data_identical ? "text-[#1e6b34]" : "text-[#7a4b00]"}>
@@ -2167,7 +2986,7 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
                             <table className="w-full text-[10px]">
                               <thead className="sticky top-0 bg-[#f7f7f7]">
                                 <tr><th className="text-left p-1">Fila (periodo | dimensiones)</th><th className="text-left p-1">Columna</th>
-                                  <th className="text-left p-1">Nuestro</th><th className="text-left p-1">Analyze</th></tr>
+                                  <th className="text-left p-1">Nuestro</th><th className="text-left p-1">{c.reference === "sqlite" ? "Referencia" : "Analyze"}</th></tr>
                               </thead>
                               <tbody>
                                 {idn.diffs.map((d, i) => (
@@ -2197,7 +3016,7 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
                       <div>Las nuestras: <code>{(c.columns?.ours || []).join(" | ")}</code></div>
                     </div>
                     {allEqual ? (
-                      <div className="p-2 rounded border border-[#b7e1c1] bg-[#f1faf3] text-[#1e6b34] font-semibold">Sin diferencias: la salida es idéntica a la muestra de Analyze.</div>
+                      <div className="p-2 rounded border border-[#b7e1c1] bg-[#f1faf3] text-[#1e6b34] font-semibold">Sin diferencias: la salida es idéntica a {c.reference === "sqlite" ? "la tabla de la base de referencia" : "la muestra de Analyze"}.</div>
                     ) : (
                       <ul className="list-disc pl-4 space-y-0.5 text-[#7a4b00]">
                         {(c.summary || []).map((s, i) => <li key={i}>{s}</li>)}
@@ -2656,6 +3475,7 @@ export function ProductView({ externalLogs = [], onClearLogs }) {
           />
         </div>
       )}
+      </>)}
     </div>
   );
 }

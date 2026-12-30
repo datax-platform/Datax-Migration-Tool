@@ -147,6 +147,9 @@ def _pattern_suggestion(col: str, prof: Dict[str, Any], df: pd.DataFrame) -> Opt
         return {"name": c, "alias": alias, "confidence": "alta", "include": False,
                 "reason": f"Varía ({', '.join(prof['samples'][:4])}): no se publica como columna; cada "
                           "métrica/unidad se vuelve un hecho propio (pivot T2) junto a valor."}
+    if re.match(r"^nota\d+$", c):
+        return {"name": _ident(col), "alias": presentation_name(col), "confidence": "alta", "include": False,
+                "reason": "Nota al pie del documento (fuente, elaboración, aclaraciones): metadato, no una dimensión."}
     if c.startswith("titulo"):
         if prof["distinct"] <= 1:
             return {"name": _ident(col), "alias": presentation_name(col), "confidence": "alta", "include": False,

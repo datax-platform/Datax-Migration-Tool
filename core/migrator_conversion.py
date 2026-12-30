@@ -719,7 +719,8 @@ def setup_columns_to_review(sqlite_path: str, report_code: str) -> Tuple[bool, L
         review_cols = []
         for col in all_cols:
             c_low = col.strip().lower()
-            if c_low in ("valor", "file", "fecha") or c_low.startswith(("titulo", "id_")):
+            # titulo1..N y nota1..N son metadato del documento: nunca van a columns_to_review
+            if c_low in ("valor", "file", "fecha") or c_low.startswith(("titulo", "id_")) or re.match(r"^nota\d+$", c_low):
                 continue
             review_cols.append(col)
 

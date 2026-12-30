@@ -1,5 +1,6 @@
 from core.agent_tester import test_conversion_robot_code
 import os
+import re
 import sqlite3
 import shutil
 import base64
@@ -699,7 +700,7 @@ def get_sqlite(code: str, limit: int = 100, offset: int = 0):
 
         potential_hierarchy = [
             c for c in list(df.columns)
-            if not (c.lower() in ("valor", "file", "fecha") or c.lower().startswith(("titulo", "id_")))
+            if not (c.lower() in ("valor", "file", "fecha") or c.lower().startswith(("titulo", "id_")) or re.match(r"^nota\d+$", c.lower()))
         ]
 
         clean_data = sanitize_records(df)
@@ -847,7 +848,11 @@ def setup_columns(req: SetupColumnsRequest):
             cur = conn.cursor()
             cur.execute("DROP TABLE IF EXISTS columns_to_review;")
             cur.execute("CREATE TABLE columns_to_review (column TEXT);")
-            cur.executemany("INSERT INTO columns_to_review (column) VALUES (?);", [(c,) for c in req.custom_columns])
+            from core.title_detection import is_metadata_column
+
+            # Las notas se tratan como los títulos: nunca se revisan como niveles
+            review = [c for c in req.custom_columns if not is_metadata_column(c)]
+            cur.executemany("INSERT INTO columns_to_review (column) VALUES (?);", [(c,) for c in review])
             conn.commit()
             cur.execute("SELECT name FROM sqlite_master WHERE type='table';")
             tables = [t[0] for t in cur.fetchall()]

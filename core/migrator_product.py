@@ -583,6 +583,7 @@ ENTITY_SUFFIX_RE = re.compile(
 
 PROFILE_SAMPLE_ROWS = 2000
 TOTAL_ROW_RE = re.compile(r"^\s*total\b", re.IGNORECASE)
+REFERENCE_RATE_RE = re.compile(r"\btasas?\b.*\bm[áa]xim[ao]s?\b", re.IGNORECASE)
 MERGE_EXCLUDED = {"id", "robot", "fecha_creacion", "fecha_modificacion", "observations"}
 NUMERIC_TYPES = ("numeric", "float", "double", "int", "decimal", "real", "bigint", "smallint")
 SAFE_RULE_BUILTINS = {
@@ -780,10 +781,13 @@ def load_report_sample(
     new_repo_path: str = "",
     old_repo_path: str = "",
     max_rows: Optional[int] = PROFILE_SAMPLE_ROWS,
+    date_range: Optional[Tuple[str, str]] = None,
 ):
     """Muestra de datos de un reporte: DATA_DB_<PAIS> -> SQLite de conversión -> columnas vacías.
 
     max_rows=None lee la tabla completa (comparación con Analyze: hay que comparar todas las filas).
+    date_range=('AAAA-MM-DD', 'AAAA-MM-DD'): solo las filas de ese rango de 'fecha' (se filtra en la base; si la
+    tabla no tiene esa columna, se filtra después en memoria). Sirve para comparar contra una muestra.
     Solo lectura. Devuelve (dataframe, nombre_de_la_fuente).
     """
     lim = f" LIMIT {int(max_rows)}" if max_rows else ""
@@ -816,8 +820,20 @@ def load_report_sample(
         try:
             with active_engine.connect() as conn:
                 tbl_query = f'"{storage_schema}"."{storage_table}"' if storage_schema else f'"{storage_table}"'
-                df_sample = pd.read_sql_query(text(f"SELECT * FROM {tbl_query}{lim};"), con=conn)
-                data_source_name = f"postgresql ({storage_schema or 'public'}.{storage_table})"
+                df_sample = None
+                if date_range:
+                    try:
+                        df_sample = pd.read_sql_query(
+                            text(f"SELECT * FROM {tbl_query} WHERE left(fecha::text, 10) BETWEEN :a AND :b{lim};"),
+                            con=conn, params={"a": date_range[0], "b": date_range[1]})
+                        data_source_name = (f"postgresql ({storage_schema or 'public'}.{storage_table}, "
+                                            f"{date_range[0]} a {date_range[1]})")
+                    except Exception:  # sin columna 'fecha': se lee entera y se filtra en memoria
+                        df_sample = None
+                        conn.rollback()
+                if df_sample is None:
+                    df_sample = pd.read_sql_query(text(f"SELECT * FROM {tbl_query}{lim};"), con=conn)
+                    data_source_name = f"postgresql ({storage_schema or 'public'}.{storage_table})"
         except Exception:
             df_sample = None
 
@@ -852,6 +868,14 @@ def load_report_sample(
                 df_sample = migrated
                 data_source_name = f"{data_source_name} + {note}"
 
+    # Rango de fechas que no se pudo filtrar en la base (SQLite local o columna con otro nombre)
+    if date_range and df_sample is not None and not df_sample.empty and f"{date_range[0]} a {date_range[1]}" not in data_source_name:
+        dcol = next((c for c in df_sample.columns if str(c).lower() in ("fecha", "tiempo")), None)
+        if dcol is not None:
+            t = pd.to_datetime(df_sample[dcol], errors="coerce")
+            df_sample = df_sample[(t >= pd.Timestamp(date_range[0])) & (t < pd.Timestamp(date_range[1]) + pd.Timedelta(days=1))]
+            data_source_name += f" (filtrado {date_range[0]} a {date_range[1]})"
+
     # 3. Si no hay datos, construir un dataframe representativo con inspect_report_source_columns
     if df_sample is None or df_sample.empty:
         col_info = inspect_report_source_columns(report_code, engine, new_repo_path)
@@ -859,6 +883,18 @@ def load_report_sample(
         data_source_name = col_info.get("source", "plantilla")
         df_sample = pd.DataFrame(columns=col_names or ["titulo1", "nv1", "nv2", "fecha", "valor"])
     return df_sample, data_source_name
+
+
+def detect_frequency(dates: pd.Series) -> str:
+    """Frecuencia según la separación habitual entre fechas distintas ('' si no hay datos suficientes)."""
+    d = pd.to_datetime(dates, errors="coerce").dropna().drop_duplicates().sort_values()
+    if len(d) < 3:
+        return ""
+    gap = d.diff().dropna().dt.days.median()
+    for limit, name in ((4, "diario"), (10, "semanal"), (45, "mensual"), (120, "trimestral"), (240, "semestral")):
+        if gap <= limit:
+            return name
+    return "anual"
 
 
 def profile_report_data(
@@ -955,7 +991,8 @@ def profile_report_data(
 
         # Detección de filas de totales o banners espurios
         for v in vals:
-            if v.endswith("*") or "máxima" in v.lower() or "banner" in v.lower():
+            # Solo tasas de referencia ("Tasa Máxima ..."): "Temperatura Máxima" es un dato real, no un aviso
+            if v.endswith("*") or REFERENCE_RATE_RE.search(v) or "banner" in v.lower():
                 filter_rules.append(f"dataframe = dataframe[dataframe['{inferred_name}'] != {v!r}]")
         total_vals = [v for v in vals if TOTAL_ROW_RE.search(v)]
         col_values = df_sample[col].dropna().astype(str).str.strip()
@@ -1004,6 +1041,7 @@ def profile_report_data(
         "source": data_source_name,
         "country": country,
         "detected_scale": detected_scale,
+        "detected_frequency": detect_frequency(df_sample["fecha"]) if "fecha" in df_sample.columns else "",
         "scale_factor": scale_factor,
         "select_mappings": select_mappings,
         "pairs": pairs,
@@ -1130,6 +1168,95 @@ def _period_end_py(date_col: str, frequency: str) -> str:
     return f"(pd.to_datetime(row['{date_col}']) + pd.offsets.{off}(0)).strftime('%Y-%m-%d')"
 
 
+# Código que se incrusta en el robot cuando el producto usa una tabla auxiliar (esquema data_aux_prod de
+# DATA_DB_<PAÍS>). Es autocontenido: se conecta con las mismas variables DATA_DB_* que usa CurrencyExchange.
+AUX_ENRICH_CODE = r'''
+
+AUX_SCHEMA = "data_aux_prod"
+
+
+def _aux_norm(value) -> str:
+    text_value = "".join(ch for ch in unicodedata.normalize("NFKD", str(value)) if not unicodedata.combining(ch))
+    return re.sub(r"\s+", " ", text_value).strip().lower()
+
+
+def enrich_from_aux(dataframe: pd.DataFrame, table: str, df_key: str, aux_key: str, columns: dict,
+                    aliases: dict = None, use_aux_name: bool = True, empty_value: str = None,
+                    empty_values: dict = None) -> pd.DataFrame:
+    """Agrega columnas de data_aux_prod.<table> cruzando df_key con aux_key: equivalencia manual,
+    nombre exacto o nombre normalizado (sin mayúsculas, acentos ni espacios de más)."""
+    host = os.environ.get("DATA_DB_HOST", "postgres")
+    port = os.environ.get("DATA_DB_PORT", "5432")
+    user = os.environ.get("DATA_DB_USER", "postgres")
+    password = os.environ["DATA_DB_PASSWORD"]
+    country = os.environ.get("COUNTRY", "BO")
+    engine = create_engine(f"postgresql+psycopg2://{user}:{password}@{host}:{port}/DATA_DB_{country}")
+    cols_sql = ", ".join('"' + c.replace('"', '""') + '"' for c in [aux_key] + list(columns))
+    aux = pd.read_sql_query(f'SELECT {cols_sql} FROM "{AUX_SCHEMA}"."{table}"', con=engine)
+    aux = aux.astype(object).where(aux.notna(), None)  # vacíos como None, no como el texto "None"
+    aux = aux[aux[aux_key].notna()]
+    aux[aux_key] = aux[aux_key].astype(str).str.strip()
+    aux = aux[aux[aux_key] != ""]
+    exact = {key: i for i, key in zip(aux.index, aux[aux_key])}
+    by_norm = {}
+    ambiguous = set()
+    for i, key in zip(aux.index, aux[aux_key]):
+        norm = _aux_norm(key)
+        if norm in by_norm and aux.at[by_norm[norm], aux_key] != key:
+            ambiguous.add(norm)  # dos registros distintos se escriben casi igual: no se adivina
+        by_norm.setdefault(norm, i)
+    aliases = {str(k).strip(): str(v).strip() for k, v in (aliases or {}).items()}
+
+    def find_row(value):
+        if value is None or (isinstance(value, float) and pd.isna(value)):
+            return None
+        key = str(value).strip()
+        if key in aliases and aliases[key] in exact:
+            return exact[aliases[key]]
+        if key in exact:
+            return exact[key]
+        norm = _aux_norm(key)
+        return None if norm in ambiguous else by_norm.get(norm)
+
+    lookup = {value: find_row(value) for value in dataframe[df_key].dropna().unique()}
+    rows = [lookup.get(value) for value in dataframe[df_key]]
+    unmatched = sorted(str(v) for v, i in lookup.items() if i is None)
+    if unmatched:
+        print(f"[AUX] {table}: {len(unmatched)} valores de {df_key} sin cruce: {unmatched[:50]}")
+    dataframe = dataframe.copy()
+    for src, dst in columns.items():
+        values = pd.Series([None if i is None or aux.at[i, src] is None else str(aux.at[i, src]).strip()
+                            for i in rows], index=dataframe.index, dtype=object)
+        empty = (empty_values or {}).get(src, empty_value)
+        if empty:
+            matched = pd.Series([i is not None for i in rows], index=dataframe.index)
+            blank = values.isna() | (values.astype(str).str.strip() == "")
+            values = values.where(~(matched & blank), empty)
+        # '.' = sin dato (como en el CSV). Con NULL el MERGE no empata y cada ejecución duplicaría esas filas
+        dataframe[dst] = values.where(values.notna() & (values != ""), ".")
+    if use_aux_name:
+        dataframe[df_key] = [aux.at[i, aux_key] if i is not None else v for i, v in zip(rows, dataframe[df_key])]
+    return dataframe
+'''
+
+
+def clean_enrichments(enrichments: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
+    """Solo los campos que usa el robot (la UI guarda además textos auxiliares)."""
+    out = []
+    for e in enrichments or []:
+        cols = {str(k): str(v) for k, v in (e.get("columns") or {}).items() if k and v}
+        if not (e.get("table") and e.get("df_key") and e.get("aux_key") and cols):
+            continue
+        out.append({
+            "table": str(e["table"]), "df_key": str(e["df_key"]), "aux_key": str(e["aux_key"]), "columns": cols,
+            "aliases": {str(k): str(v) for k, v in (e.get("aliases") or {}).items() if k and v},
+            "use_aux_name": bool(e.get("use_aux_name", True)),
+            "empty_values": {str(k): str(v) for k, v in (e.get("empty_values") or {}).items() if k in cols},
+            "empty_value": (str(e["empty_value"]) if e.get("empty_value") not in (None, "") else None),
+        })
+    return out
+
+
 def generate_product_python_report(
     report_code: str,
     select_mapping: Dict[str, str],
@@ -1143,13 +1270,18 @@ def generate_product_python_report(
     clean_rules: Optional[List[str]] = None,
     scale_factor: float = 1.0,
     data_frequency: str = "",
+    enrichments: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
     """Genera el archivo Python de reporte para Producto Python (Product_Base).
 
     Las columnas de fecha, monto y monto convertido salen del mapeo `select`
     (ej. valor -> monto_us genera monto_bs), no de nombres fijos.
     """
+    enrichments = clean_enrichments(enrichments)
     imports = ["import re", "import pandas as pd"]
+    if enrichments:
+        imports = ["import os", "import re", "import unicodedata", "import pandas as pd",
+                   "from sqlalchemy import create_engine"]
     if use_currency_exchange:
         imports.append("from models.product.tools.product_tools import CurrencyExchange")
     imports.append("from models.product.Product_Base import Product_Base")
@@ -1178,6 +1310,13 @@ def generate_product_python_report(
             f"        # dataframe['{amount_col}'] = dataframe['{amount_col}'] * {scale_factor:g}",
         ])
 
+    post_clean: List[str] = []
+    post_filter: List[str] = []
+    if enrichments:
+        from core.aux_tables import split_rules
+        clean_rules, post_clean = split_rules(clean_rules, enrichments)
+        filter_rules, post_filter = split_rules(filter_rules, enrichments)
+
     if clean_rules:
         transform_body.append("        # Clean bracketed codes or text normalization")
         for cr in clean_rules:
@@ -1187,6 +1326,16 @@ def generate_product_python_report(
         transform_body.append("        # Filter out banners, reference rates or non-entity rows")
         for fr in filter_rules:
             transform_body.append(f"        {fr}")
+
+    if enrichments:
+        transform_body.extend([
+            "        # Columnas de la tabla auxiliar (data_aux_prod): la migración no las trae",
+            "        for enrichment in self.aux_enrichments:",
+            "            dataframe = enrich_from_aux(dataframe, **enrichment)",
+        ])
+        if post_clean or post_filter:
+            transform_body.append("        # Reglas sobre las columnas del catálogo o el nombre ya publicado")
+            transform_body.extend(f"        {r}" for r in post_clean + post_filter)
 
     if use_currency_exchange:
         transform_body.extend([
@@ -1202,20 +1351,24 @@ def generate_product_python_report(
             "            axis=1,",
             "        )",
         ])
-    elif not clean_rules and not filter_rules:
+    elif not clean_rules and not filter_rules and not enrichments:
         transform_body.append("        # Add regex cleaning, calculated columns or business rules here")
 
     transform_body.append("        return dataframe")
     transform_str = "\n".join(transform_body)
+    aux_block = ""
+    if enrichments:
+        import pprint
+        aux_block = "    aux_enrichments = " + pprint.pformat(enrichments, indent=4, width=110, sort_dicts=False).replace("\n", "\n    ") + "\n"
 
-    return "\n".join(imports) + f"""
+    return "\n".join(imports) + (AUX_ENRICH_CODE if enrichments else "") + f"""
 
 
 class {report_code}(Product_Base):
     select = {{
 {select_block}
     }}
-
+{aux_block}
     def transform_report(self, dataframe: pd.DataFrame) -> pd.DataFrame:
 {transform_str}
 """
@@ -1337,7 +1490,7 @@ def resolve_report_sources(engine, report_codes: List[str]) -> Dict[str, Dict[st
         st = rows.get(code, "")
         if ";" in st:
             schema, table = [x.strip() for x in st.split(";", 1)]
-            result[code] = {"source": schema.lower(), "table": table, "verified": True}
+            result[code] = {"source": schema.lower(), "schema": schema, "table": table, "verified": True}
         elif st:
             result[code] = {"source": "database", "table": st, "verified": False}
         else:
@@ -1365,6 +1518,7 @@ def generate_dbt_schema_snippet(
     report_codes: List[str],
     product_type: str = "dbt",
     report_sources: Optional[Dict[str, Dict[str, Any]]] = None,
+    aux_tables: Optional[List[str]] = None,
 ) -> str:
     """Genera el bloque YAML de sources para ./dbt/product/models/schema.yml."""
     sources: Dict[str, List[str]] = {}
@@ -1379,13 +1533,17 @@ def generate_dbt_schema_snippet(
             if info["table"] not in tables:
                 tables.append(info["table"])
 
+    if aux_tables:
+        sources["data_aux_prod"] = list(dict.fromkeys(aux_tables))
     if not sources:
         sources = {"database": ["DATA_D_BO_000000000_01"]}
+    # El nombre del source va en minúsculas; el esquema, tal como está en la base (DBT distingue mayúsculas)
+    schemas = {i["source"]: i.get("schema") or i["source"] for i in (report_sources or {}).values()}
 
     blocks = []
     for name, tables in sources.items():
         entries = "\n".join(f"      - name: {t}" for t in tables)
-        blocks.append(f"  - name: {name}\n    schema: {name}\n    tables:\n{entries}")
+        blocks.append(f"  - name: {name}\n    schema: {schemas.get(name, name)}\n    tables:\n{entries}")
     unverified = [r for r, i in (report_sources or {}).items() if not i.get("verified")]
     note = ""
     if unverified:
@@ -1411,6 +1569,7 @@ def generate_dbt_mart_sql(
     filter_rules: Optional[Dict[str, List[str]]] = None,
     currency: Optional[Dict[str, Any]] = None,
     data_frequency: str = "",
+    enrichments: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
     """Genera el modelo incremental DBT en ./dbt/product/models/marts/<product_code>.sql.
 
@@ -1462,6 +1621,8 @@ FROM new_data
 """
 
     # Producto DBT estándar (SQL puro), con la misma forma que los marts reales (ej. DB_BO_000005)
+    from core.aux_tables import split_rules
+    enrichments = clean_enrichments(enrichments)
     src_map = report_sources or resolve_report_sources(None, reps)
     reserved = ("id", "robot", "fecha_creacion", "fecha_modificacion", "observations")
     ctes: List[str] = []
@@ -1504,7 +1665,9 @@ FROM new_data
         # Reglas de limpieza y filtros (mismo orden que Product_Base) + tipo de cambio, como CTEs encadenadas
         base_cols = [sanitize_identifier(d) for s_, d in mapping.items()
                      if s_ and d and sanitize_identifier(d) not in reserved]
-        rules = list((clean_rules or {}).get(rep) or []) + list((filter_rules or {}).get(rep) or [])
+        clean_pre, clean_post = split_rules((clean_rules or {}).get(rep), enrichments)
+        filt_pre, filt_post = split_rules((filter_rules or {}).get(rep), enrichments)
+        rep_enrich = [e for e in enrichments if e["df_key"] in base_cols]
         cur = None
         if currency:
             names = currency_column_names(mapping, currency.get("to", "USD"))
@@ -1512,7 +1675,8 @@ FROM new_data
                    "amount_col": currency.get("amount_col") or names["amount_col"],
                    "converted_col": currency.get("converted_col") or names["converted_col"],
                    "date_col": names["date_col"]}
-        steps = build_steps(cte_name, cte_name, base_cols, facts, rules, cur, data_frequency)
+        steps = build_steps(cte_name, cte_name, base_cols, facts, clean_pre + filt_pre, cur, data_frequency,
+                            enrichments=rep_enrich, post_rules=clean_post + filt_post)
         for r in steps["untranslated"]:
             warnings.append(f"{rep}: {r}")
         ctes.extend(steps["ctes"])
@@ -1530,13 +1694,22 @@ FROM new_data
     all_facts = [c for c in all_facts if any(c in cols for cols in rep_cols.values())]
     if "tiempo" not in all_dims:
         all_dims.append("tiempo")
+    # Columnas del producto que nadie aporta (faltan en la migración): existen vacías, como en el producto Python
+    empty_types: Dict[str, str] = {}
+    for col in business_columns or []:
+        name = sanitize_identifier(col.get("name", ""))
+        if not name or name in reserved or name in all_dims or name in all_facts:
+            continue
+        numeric = _is_numeric_type(col.get("type", "")) and not name.startswith("orden_")
+        empty_types[name] = "numeric" if numeric else ("integer" if _is_numeric_type(col.get("type", "")) else "text")
+        (all_facts if numeric else all_dims).append(name)
     if not all_facts:
         all_facts = ["valor"]
 
     # Un reporte sin alguna columna del producto la aporta como NULL (la UNION necesita las mismas columnas)
     union_sql = "\n    UNION ALL\n".join(
         f"    SELECT '{rep}' AS robot, "
-        + ", ".join(c if c in rep_cols.get(rep, all_dims + all_facts) else f"NULL AS {c}" for c in all_dims + all_facts)
+        + ", ".join(c if c in rep_cols.get(rep, all_dims + all_facts) else f"NULL::{empty_types[c]} AS {c}" if c in empty_types else f"NULL AS {c}" for c in all_dims + all_facts)
         + f" FROM {cte}"
         for rep, cte in selects
     )

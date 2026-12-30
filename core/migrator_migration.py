@@ -138,7 +138,9 @@ def inspect_sqlite_structure(sqlite_path: str, table_name: str = "", extra_text:
 
     title_cols = [c for c in cols_clean if c.startswith('titulo')]
     nv_cols = [c for c in cols_clean if c.startswith('nv')]
-    aux_cols = [c for c in cols_clean if c not in title_cols and c not in nv_cols and c not in ['fecha', 'valor']]
+    # nota1..N (notas al pie del documento) son metadato constante como titulo*: no son columnas auxiliares
+    aux_cols = [c for c in cols_clean if c not in title_cols and c not in nv_cols and c not in ['fecha', 'valor']
+                and not re.match(r'^nota\d+$', c)]
 
     combined_titles = ""
     for t_col in title_cols:

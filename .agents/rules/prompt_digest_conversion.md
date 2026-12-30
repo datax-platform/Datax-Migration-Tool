@@ -21,7 +21,7 @@ Si cambias una regla en esos documentos, actualízala también aquí.
 - PROHIBIDO hardcodear listas/diccionarios con nombres de cuentas o rubros. Ubicar la tabla con celdas pivote (palabras ancla, prefijos `(+)`, `(-)`, `(=)`, numeración de cuentas) y deducir la jerarquía por sangría (`alignment.indent` o espacios iniciales), negrita o numeración. Todo texto sale de la celda.
 - No hardcodear coordenadas del ejemplo: usar el mapa de coordenadas de la muestra o detectarlas buscando la fila de encabezados.
 - Máquina de estados: actualizar `current_nv1/nv2/nv3` ANTES de comprobar si la fila tiene números (`if not has_numbers: continue`), o se pierden las secciones cuyo título no tiene valores.
-- Omitir filas basura: notas, `FUENTE`, `ELABORACIÓN`, encabezados repetidos, `Unnamed:`, y banners de subtotales cruzados (ej. `TOTAL DEPÓSITOS` que agrupa varias secciones).
+- Omitir filas basura como datos: notas, `FUENTE`, `ELABORACIÓN` (estas se guardan en `nota1..N`, ver abajo), encabezados repetidos, `Unnamed:`, y banners de subtotales cruzados (ej. `TOTAL DEPÓSITOS` que agrupa varias secciones).
 - Excel con varias hojas: procesar solo la hoja de este reporte (por nombre o `page_number`).
 
 **Fechas**
@@ -36,6 +36,37 @@ Si cambias una regla en esos documentos, actualízala también aquí.
 - Extrae los títulos recorriendo todas las columnas de las filas superiores hasta la fila de encabezados; no los escribas a mano en el código ni pongas títulos de respaldo inventados.
 - Si la inspección trae "TÍTULOS DEL DOCUMENTO", tu `titles` debe dar exactamente esa lista.
 
+**Notas al pie (`nota1..notaN`)**
+- Son los textos que el documento trae DEBAJO de la tabla: `FUENTE`, `ELABORACIÓN`, `NOTAS`, aclaraciones (`(1) ...`, `p Información preliminar.`). Cada fila (Excel/CSV) o línea (PDF) es una nota propia, en orden de lectura.
+- Van como columnas constantes `nota1..notaN` al INICIO de `df_melted` (antes de `nv1`). `insert_metadata` agrega luego `file` y `titulo1..N` delante, así que el orden final es `file, titulo1..N, nota1..N, nv1..nvN, fecha, valor`. `metadata_dict` NO cambia (sigue con 3 llaves).
+- Formato: etiqueta + `": valor"` -> `"ETIQUETA: valor"` (`FUENTE` + `: Banco Central de Bolivia` -> `FUENTE: Banco Central de Bolivia`). La etiqueta `NOTAS`/`NOTA` se omite (`NOTAS` + `: p Información preliminar.` -> `p Información preliminar.`). Continuación `: texto` -> `texto`. Si la nota está en una sola celda, se deja tal cual.
+- Extráelas recorriendo las filas debajo de la última fila de datos (todas las columnas); nunca las escribas a mano. Siguen sin ser filas de datos (no generan registros). Sin notas en el documento -> sin columnas `nota*`.
+- Si la inspección trae "NOTAS DEL DOCUMENTO", tus columnas `nota1..N` deben dar exactamente esa lista. Patrón (Excel):
+  ```python
+  def read_footer_notes(ws, last_data_row):
+      notes = []
+      for r in range(last_data_row + 1, ws.max_row + 1):
+          parts = [" ".join(str(ws.cell(r, c).value).split()) for c in range(1, ws.max_column + 1)
+                   if ws.cell(r, c).value is not None and str(ws.cell(r, c).value).strip()]
+          if not parts:
+              continue
+          label = None
+          if len(parts) >= 2 and (parts[1].startswith(":") or parts[0].endswith(":")):
+              label, parts = parts[0].rstrip(":").strip(), [parts[1].lstrip(":").strip()] + parts[2:]
+          elif parts[0].startswith(":"):
+              parts = [parts[0].lstrip(":").strip()] + parts[1:]
+          value = " ".join(p for p in parts if p)
+          if label and not re.match(r"^notas?$", label, re.I):
+              value = f"{label}: {value}" if value else label
+          if value and not re.match(r"^notas?:?$", value, re.I):
+              notes.append(value)
+      return notes
+
+  notes = read_footer_notes(ws, last_data_row)
+  for i, note in enumerate(reversed(notes)):
+      df_melted.insert(0, f"nota{len(notes) - i}", note)
+  ```
+
 **Niveles nv1..nvN** (si Taiga trae Convert Image, su estructura manda)
 - `nv1` raíz/total general (naranja), presente en todas las filas.
 - `nv2` sector o agrupador mayor (celeste); `None` en la fila del total general.
@@ -44,7 +75,8 @@ Si cambias una regla en esos documentos, actualízala también aquí.
 
 **validate_data_results()**
 - Retorna `False` si todo cuadra y `True` si hay una discrepancia. Tolerancia `TOLERANCE = 6.0`.
-- Recibe el DataFrame con `file`, `titulo1..N` agregadas: filtra columnas por nombre.
+- Recibe el DataFrame con `file`, `titulo1..N` y `nota1..N` agregadas: filtra columnas por nombre.
+- Antes de validar, el test oficial pasa el DataFrame por `text_match`, que reemplaza los textos de los niveles según la tabla de reemplazos y puede cambiar mayúsculas (ej. `ME` -> `me`, `TOTAL SISTEMA` -> `Total Sistema`). Compara las etiquetas SIN distinguir mayúsculas (`.str.strip().str.upper()`) y no dependas del texto exacto de una etiqueta cuando puedas usar la estructura (ej. `nv3` vacío = fila de total general).
 - Reportes aditivos: hijos suman al padre (detalle → subtotal → total de sección) y monedas suman al `TOTAL`, por cada fecha.
 - Tasas, índices, porcentajes o variaciones: no sumar componentes; validar no vacío, numérico y sin NaN.
 - No envolverla en `try/except` que oculte errores.

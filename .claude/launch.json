@@ -4,7 +4,7 @@
     {
       "name": "backend",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "uvicorn", "server.main:app", "--host", "127.0.0.1", "--port", "8000", "--reload", "--reload-dir", "server", "--reload-dir", "core"],
+      "runtimeArgs": ["-m", "uvicorn", "server.main:app", "--host", "127.0.0.1", "--port", "8000", "--reload", "--reload-dir", "server", "--reload-dir", "core", "--timeout-graceful-shutdown", "3"],
       "port": 8000
     },
     {

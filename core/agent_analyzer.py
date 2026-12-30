@@ -123,7 +123,8 @@ def extract_sqlite_summary_for_agent(sqlite_path: str, target_table: str = "") -
 
         title_cols = [c for c in cols_std if c.startswith('titulo')]
         nv_cols = [c for c in cols_std if c.startswith('nv')]
-        aux_cols = [c for c in cols_std if c not in title_cols and c not in nv_cols and c not in ['fecha', 'valor', 'file', 'id']]
+        aux_cols = [c for c in cols_std if c not in title_cols and c not in nv_cols and c not in ['fecha', 'valor', 'file', 'id']
+                    and not re.match(r'^nota\d+$', c)]
 
         # 1. Títulos completos inspeccionados de toda la tabla
         titles_dict = {}

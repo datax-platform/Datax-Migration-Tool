@@ -45,7 +45,7 @@ Este documento define los estándares obligatorios de arquitectura, código, cal
   - Retorna `False` cuando los datos son válidos (sumas y reconciliaciones contables correctas).
   - Retorna `True` si existe alguna discrepancia o error.
 - **Base SQLite de Referencia en `output/`**:
-  - Contiene **única y exclusivamente la tabla `data_melted`** con la metadata insertada (`file`, `titulo1`..`tituloN`, `nv1`..`nvN`, `fecha`, `valor`) para inspección limpia del desarrollador.
+  - Contiene **única y exclusivamente la tabla `data_melted`** con la metadata insertada (`file`, `titulo1`..`tituloN`, `nota1`..`notaN`, `nv1`..`nvN`, `fecha`, `valor`) para inspección limpia del desarrollador.
 - **Suite de Pruebas**: Finalizar en `OK` en `test_conversion.py`.
 
 ### 1.3. Regla de Jerarquías de Niveles (`nv1` a `nvN`) y Esquema Mental de Colores
@@ -64,6 +64,13 @@ El array `titles` retornado en `metadata_dict` es inyectado por `insert_metadata
 - **`titulo4`**: Unidad o denominación monetaria (ej. `(En millones de bolivianos)`).
 > [!TIP]
 > Todos los metadatos relevantes presentes en el encabezado superior del archivo deben capturarse en el orden correcto dentro de la lista `titles`.
+
+### 1.4.1. Notas al pie (`nota1`..`notaN`)
+Los textos que el documento trae **debajo** de la tabla (`FUENTE`, `ELABORACIÓN`, `NOTAS`, aclaraciones `(1) ...`) se extraen como notas:
+- Cada fila (Excel/CSV) o línea (PDF) bajo la última fila de datos es una nota, en orden de lectura.
+- El robot las agrega como columnas constantes `nota1`..`notaN` al **inicio** de `df_melted`; tras `insert_metadata()` el orden queda `file`, `titulo1..N`, `nota1..N`, `nv1..nvN`, `fecha`, `valor`. `metadata_dict` mantiene sus 3 llaves.
+- Formato: `FUENTE` + `: Banco Central de Bolivia` → `FUENTE: Banco Central de Bolivia`; la etiqueta `NOTAS` se omite (`NOTAS` + `: p Información preliminar.` → `p Información preliminar.`); una continuación `: CORRESPONDE A ...` → `CORRESPONDE A ...`.
+- Se extraen dinámicamente (nunca escritas a mano). Si el documento no trae notas, no hay columnas `nota*`.
 
 ### 1.5. Patrón de Máquina de Estados para Jerarquías y Trampas Comunes
 > [!CAUTION]

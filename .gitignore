@@ -107,3 +107,11 @@ logs/
 ehthumbs.db
 Thumbs.db
 desktop.ini
+
+# Bases SQLite de referencia subidas en Producto (datos del cliente)
+output/reference_db/
+# Tablas auxiliares de prueba del producto (catálogos importados de Excel)
+output/aux_tables/
+
+# Productos generados para revisar
+output/productos/

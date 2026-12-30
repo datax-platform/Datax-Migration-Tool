@@ -18,7 +18,6 @@ from core.agent_monitor import (
     collect_remote_evidence,
     update_sqlite_columns_to_review,
     verify_four_surfaces,
-    fetch_pipeline_audit,
     analyze_incident_with_gemini,
     validate_two_methods_rule,
 )
@@ -186,13 +185,6 @@ async def get_monitor_ticket_detail(
             "local_sqlites": local_sqlites,
         },
     }
-
-
-@router.get("/audit")
-async def get_pipeline_audit(country: str = "BO"):
-    """Consulta el endpoint de Pipeline Monitor (10.0.0.16:8090) si está accesible."""
-    res = await asyncio.to_thread(fetch_pipeline_audit, country)
-    return res
 
 
 @router.get("/verify")

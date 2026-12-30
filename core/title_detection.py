@@ -14,6 +14,7 @@ lo que es claramente incorrecto; lo dudoso se devuelve como aviso.
 """
 
 import csv
+import datetime
 import os
 import re
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -325,6 +326,240 @@ def extract_title_candidates(file_path: str, page_number: Optional[int] = 1, she
     result["document_text"] = normalize(" ".join(all_texts))
     result["source"] = ext
     return result
+
+
+# ---------------------------------------------------------------------------
+# Notas al pie (nota1..N)
+# ---------------------------------------------------------------------------
+# Regla DATAX: las notas son los textos que el documento trae DEBAJO de la tabla (FUENTE,
+# ELABORACIÓN, NOTAS, aclaraciones). Cada fila (Excel/CSV) o línea (PDF) es una nota propia, en
+# orden de lectura. Formato de cada nota:
+#   - "ETIQUETA" + ": valor"        -> "ETIQUETA: valor"   (ej. "FUENTE: Banco Central de Bolivia")
+#   - "NOTA(S)"  + ": valor"        -> "valor"             (la etiqueta NOTAS solo encabeza la lista)
+#   - ": valor" (continuación)      -> "valor"
+#   - otro texto                     -> las celdas de la fila unidas con un espacio
+# El robot las agrega como columnas constantes nota1..notaN al INICIO del DataFrame, de modo que
+# insert_metadata deja el orden final: file, titulo1..N, nota1..N, nv1..nvN, fecha, valor.
+
+NOTE_LABEL_ONLY_RE = re.compile(r"^(nota|notas|note|notes|obs\.?|observaci[oó]n(es)?)\s*:?\s*$", re.IGNORECASE)
+NOTE_FIELD_LABEL_RE = re.compile(r"^(fuente|fuentes|elaboraci[oó]n|elaborado\s+por|source)$", re.IGNORECASE)
+# Una nota con estas formas confirma que la zona bajo la tabla son notas (no datos sueltos)
+NOTE_CONFIDENT_RE = re.compile(r"^(fuente|fuentes|elaboraci[oó]n|source|nota|notas|note)\b", re.IGNORECASE)
+MAX_NOTES = 30
+
+
+def format_note_row(texts: Sequence[Any]) -> str:
+    """Une las celdas de una fila de notas con el formato DATAX (ver arriba)."""
+    parts = [_clean_text(t) for t in texts if t is not None and _clean_text(t)]
+    if not parts:
+        return ""
+    label = None
+    first_label = parts[0].rstrip(":").strip()
+    if len(parts) >= 2 and (
+        parts[1].startswith(":") or parts[0].endswith(":")
+        or (NOTE_LABEL_ONLY_RE.match(parts[0]) is not None)
+        or (NOTE_FIELD_LABEL_RE.match(first_label) is not None)
+    ):
+        label, rest = first_label, [parts[1].lstrip(":").strip()] + parts[2:]
+    elif parts[0].startswith(":"):
+        rest = [parts[0].lstrip(":").strip()] + parts[1:]
+    else:
+        m = re.match(r"^([^:]{1,30}?)\s*:\s*(.+)$", parts[0])
+        if m and NOTE_LABEL_ONLY_RE.match(m.group(1)):
+            rest = [m.group(2)] + parts[1:]  # "NOTAS: p Información preliminar." en una sola celda
+        else:
+            return " ".join(parts)
+    value = " ".join(p for p in rest if p)
+    if label is None or NOTE_LABEL_ONLY_RE.match(label):
+        return value
+    return f"{label}: {value}" if value else label
+
+
+def _notes_from_rows(rows: Sequence[Sequence[Cell]]) -> List[str]:
+    """Filas después de la última fila de datos (>= 2 números) -> notas."""
+    cleaned = [[(c, v) for c, v in row if v is not None and str(v).strip() != ""] for row in rows]
+    last_data = None
+    for i, cells in enumerate(cleaned):
+        if sum(1 for _, v in cells if _is_number(v)) >= 2:
+            last_data = i
+    if last_data is None:
+        return []
+    notes: List[str] = []
+    for cells in cleaned[last_data + 1:]:
+        if len(cells) > 3 or any(isinstance(v, (datetime.date, datetime.time)) for _, v in cells):
+            notes = []  # fila con forma de datos (muchas celdas o fechas): las notas empiezan después
+            continue
+        texts = [v for _, v in sorted(cells, key=lambda cv: (cv[0] or 0)) if not _is_number(v)]
+        note = format_note_row(texts)
+        if note and not PAGE_NUMBER_RE.match(note):
+            notes.append(note)
+    return notes
+
+
+def _finalize_notes(notes: List[str], source: str) -> Dict[str, Any]:
+    notes = [n for n in notes if not NOTE_LABEL_ONLY_RE.match(n)]
+    if len(notes) > MAX_NOTES:
+        return {"notes": [], "confidence": "baja", "source": source}
+    confident = any(NOTE_CONFIDENT_RE.match(n) for n in notes)
+    return {"notes": notes, "confidence": "alta" if confident else "baja", "source": source}
+
+
+def _all_rows_xlsx(file_path: str, page_number: int, sheet_name: Optional[str], max_row: int = 5000):
+    import openpyxl
+
+    wb = openpyxl.load_workbook(file_path, data_only=True, read_only=True)
+    names = wb.sheetnames
+    if sheet_name and sheet_name in names:
+        target = sheet_name
+    elif page_number and 1 <= page_number <= len(names):
+        target = names[page_number - 1]
+    else:
+        target = names[0]
+    rows = _sheet_rows_xlsx(wb[target], max_row=max_row)
+    wb.close()
+    return rows
+
+
+def _all_rows_xls(file_path: str, page_number: int, sheet_name: Optional[str]):
+    import pandas as pd
+
+    names = pd.ExcelFile(file_path).sheet_names
+    if sheet_name in names:
+        target = sheet_name
+    elif page_number and 1 <= page_number <= len(names):
+        target = names[page_number - 1]
+    else:
+        target = names[0]
+    df = pd.read_excel(file_path, sheet_name=target, header=None)
+    return [[(ci, None if pd.isna(v) else v) for ci, v in enumerate(row, start=1)] for row in df.values.tolist()]
+
+
+def _all_rows_csv(file_path: str):
+    with open(file_path, "r", encoding="utf-8-sig", errors="replace", newline="") as f:
+        content = f.read()
+    sample = content[:20000]
+    try:
+        delim = csv.Sniffer().sniff(sample, delimiters=",;\t|").delimiter
+    except csv.Error:
+        lines = sample.splitlines()[:60]
+        delim = max(",;\t|", key=lambda d: sum(line.count(d) for line in lines))
+    return [[(ci, v) for ci, v in enumerate(row, start=1)] for row in csv.reader(content.splitlines(), delimiter=delim)]
+
+
+def _pdf_notes(file_path: str, page_number: int) -> List[str]:
+    import pdfplumber
+
+    with pdfplumber.open(file_path) as pdf:
+        if not pdf.pages:
+            return []
+        idx = page_number - 1 if page_number and 1 <= page_number <= len(pdf.pages) else 0
+        page = pdf.pages[idx]
+        tables = [
+            t for t in page.find_tables()
+            if len(t.rows) >= 3 and max((len(r.cells) for r in t.rows), default=0) >= 3
+        ]
+        lines = page.extract_text_lines() or []
+        if tables:
+            bottom = max(tables, key=lambda t: (t.bbox[2] - t.bbox[0]) * (t.bbox[3] - t.bbox[1])).bbox[3]
+            below = [ln for ln in lines if ln["top"] >= bottom - 1.5]
+        else:
+            last = max((i for i, ln in enumerate(lines) if _row_numeric_count(ln.get("text", "")) >= 2), default=None)
+            below = lines[last + 1:] if last is not None else []
+        # Si bajo el borde aún hay líneas con datos, la tabla sigue (otra tabla o una sin borde)
+        def looks_like_data(text: str) -> bool:
+            n = _row_numeric_count(text)
+            return n >= 2 and n >= 0.4 * max(1, len(text.split()))
+
+        last_below = max((i for i, ln in enumerate(below) if looks_like_data(ln.get("text", ""))), default=None)
+        if last_below is not None:
+            below = below[last_below + 1:]
+    notes: List[str] = []
+    for ln in below:
+        note = format_note_row([ln.get("text", "")])
+        if note and not PAGE_NUMBER_RE.match(note):
+            notes.append(note)
+    return notes
+
+
+def extract_note_candidates(file_path: str, page_number: Optional[int] = 1, sheet_name: Optional[str] = None) -> Dict[str, Any]:
+    """Devuelve {'notes': [...], 'confidence': 'alta'|'baja', 'source'}: textos debajo de la tabla, con formato DATAX.
+
+    confidence 'alta' = alguna nota es FUENTE/ELABORACIÓN/NOTA: la zona es de notas con seguridad.
+    """
+    ext = os.path.splitext(file_path)[1].lower()
+    page = page_number or 1
+    try:
+        if ext in (".xlsx", ".xlsm"):
+            notes = _notes_from_rows(_all_rows_xlsx(file_path, page, sheet_name))
+        elif ext == ".xls":
+            notes = _notes_from_rows(_all_rows_xls(file_path, page, sheet_name))
+        elif ext in (".csv", ".txt"):
+            notes = _notes_from_rows(_all_rows_csv(file_path))
+        elif ext == ".pdf":
+            notes = _pdf_notes(file_path, page)
+        else:
+            return {"notes": [], "confidence": "baja", "source": f"formato {ext} no soportado"}
+    except Exception as exc:
+        return {"notes": [], "confidence": "baja", "source": f"error: {str(exc)[:120]}"}
+    return _finalize_notes(notes, ext)
+
+
+METADATA_COLUMN_RE = re.compile(r"^(file|titulo\d+|nota\d+)$", re.IGNORECASE)
+
+
+def is_metadata_column(name: Any) -> bool:
+    """file, titulo1..N y nota1..N: metadato del documento, nunca niveles a revisar (columns_to_review)."""
+    return bool(METADATA_COLUMN_RE.match(str(name or "").strip()))
+
+
+def note_columns(columns: Sequence[Any]) -> List[str]:
+    return [str(c) for c in columns if re.match(r"^nota\d+$", str(c).strip().lower())]
+
+
+def check_notes(df, info: Dict[str, Any]) -> Tuple[List[str], List[str]]:
+    """Compara las columnas nota1..N del DataFrame del robot con las notas al pie del documento.
+
+    Devuelve (errores, avisos).
+    """
+    expected = info.get("notes") or []
+    cols = [str(c) for c in df.columns]
+    ncols = note_columns(cols)
+    errors: List[str] = []
+    warnings: List[str] = []
+
+    if ncols:
+        wanted = [f"nota{i}" for i in range(1, len(ncols) + 1)]
+        if ncols != wanted:
+            errors.append(f"Las columnas de notas deben llamarse {wanted} y estar en ese orden. Recibidas: {ncols}.")
+        if cols[: len(ncols)] != ncols:
+            errors.append(
+                f"Las columnas {ncols} deben ser las PRIMERAS del DataFrame (antes de nv1), para que tras "
+                f"insert_metadata queden después de titulo1..N. Orden actual: {cols}."
+            )
+        for c in ncols:
+            vals = df[c].dropna().astype(str).unique()
+            if len(vals) != 1 or df[c].isna().any():
+                errors.append(f"{c} debe tener el MISMO texto en todas las filas (es una nota del documento).")
+    if not expected:
+        if ncols:
+            warnings.append(f"No se detectaron notas debajo de la tabla, pero el robot devuelve {ncols}.")
+        return errors, warnings
+
+    if not ncols:
+        errors.append(
+            f"El documento trae {len(expected)} nota(s) debajo de la tabla y el DataFrame no tiene columnas "
+            f"nota1..nota{len(expected)}. Notas detectadas, en orden: {expected}."
+        )
+        return errors, warnings
+
+    got = [normalize(df[c].dropna().astype(str).iloc[0]) if df[c].notna().any() else "" for c in ncols]
+    exp = [normalize(n) for n in expected]
+    if len(got) != len(exp):
+        errors.append(f"El documento trae {len(exp)} notas y el robot devuelve {len(got)}. Notas esperadas: {expected}.")
+    for i, (g, e) in enumerate(zip(got, exp), start=1):
+        if g != e:
+            errors.append(f"nota{i} = {g!r} y el documento trae {expected[i - 1]!r}.")
+    return errors, warnings
 
 
 def _appears_in_document(title_norm: str, info: Dict[str, Any]) -> bool:

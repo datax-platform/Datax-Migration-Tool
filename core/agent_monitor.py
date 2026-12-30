@@ -42,6 +42,7 @@ Clasifica el incidente estrictamente según la Taxonomía Oficial DATAX:
   * Además incluye el SQL para limpiar el registro fallido en `platform_db.conversion` (NOTA: la columna PK de `report` se llama `id_report`, NUNCA `id`, ej: `DELETE FROM conversion WHERE id_report = (SELECT id_report FROM report WHERE code = '<CODE>') AND report_structure_change IS NOT NULL;`).
 - B.5: SQLite de referencia desactualizado frente a nueva versión del robot `.py` (ej. el SQLite histórico tiene columna `nv5` que el nuevo robot ya no extrae, o le falta una columna):
   * Si el SQLite de referencia tiene columnas obsoletas (ej. `nv5`), indícalas en `sqlite_drop_columns: ["nv5"]`, pon las columnas jerárquicas vigentes en `sqlite_columns_to_review` (ej. `["nv1", "nv2", "nv3", "nv4"]`), incluye el SQLite de referencia en `sqlite_targets`, las carpetas `__*` en `anomaly_cleanup_paths`, y el `DELETE FROM conversion ... AND report_structure_change IS NOT NULL;` en `sql_commands`.
+- NOTAS (`nota1..notaN`): son las notas al pie del documento (FUENTE, ELABORACIÓN, NOTAS) y se tratan IGUAL que `titulo1..N`: orden `file, titulo1..N, nota1..N, nv1..nvN, fecha, valor`. NUNCA las pongas en `sqlite_columns_to_review` ni en `sqlite_drop_columns`, y un cambio en su texto o cantidad NO es un "Structure Change".
 
 ### Categoría C: Fallos de Código por Cambios en la Fuente (Reparación con IA)
 - C.1: Cambio `.xls` -> `.xlsx` (`XLRDError` / `odfpy`).
@@ -461,6 +462,10 @@ def update_sqlite_columns_to_review(
 ) -> Dict[str, Any]:
     """Actualiza columns_to_review, alinea columnas obsoletas (B.5) en SQLites remotos/locales y limpia anomalías vía SSH."""
     results: Dict[str, Any] = {"remote_updated": [], "local_updated": [], "cleaned_dirs": [], "dropped_cols": [], "errors": []}
+    from core.title_detection import is_metadata_column
+
+    # titulo1..N y nota1..N son metadato (como los títulos): nunca van a columns_to_review
+    columns_to_review = [c for c in (columns_to_review or []) if not is_metadata_column(c)]
     cols_to_drop = [c.strip() for c in (drop_columns or []) if c and c.strip()]
 
     def _apply_local_sqlite(lp: str):

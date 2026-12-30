@@ -212,6 +212,24 @@ def inspect_sample_file(file_path: str, page_number: int = 1, target_sheet: str 
     except Exception:
         pass
 
+    # Notas al pie detectadas (mismo algoritmo que usa el validador)
+    try:
+        from core.title_detection import extract_note_candidates
+
+        ninfo = extract_note_candidates(file_path, page_number=page_number or 1, sheet_name=sheet if "sheet" in locals() else None)
+        if ninfo.get("notes"):
+            seguro = "" if ninfo.get("confidence") == "alta" else "  (detección poco segura: confirma que sean notas y no datos)"
+            summary.append(
+                "\n=== NOTAS DEL DOCUMENTO (textos DEBAJO de la tabla) -> columnas nota1..notaN al INICIO de df_melted, en este orden ==="
+                + seguro
+            )
+            for i, n in enumerate(ninfo["notes"], 1):
+                summary.append(f"  nota{i}: {n!r}")
+        else:
+            summary.append("\n=== NOTAS DEL DOCUMENTO: no se detectaron textos debajo de la tabla (no agregues columnas nota*) ===")
+    except Exception:
+        pass
+
     return chr(10).join(summary)
 
 
@@ -330,15 +348,21 @@ CONTRATO EXACTO DEL TEST OFICIAL (models/conversion/tests/test_conversion.py de 
 3. report_df es pandas.DataFrame NO vacío y con MÁS de 2 columnas.
 4. verify_values(report_df): la columna 'valor' solo puede contener números (o NaN). Nada de textos como 'n.d.', '-', '', '...'.
    -> Convierte con to_numeric_datax(df['valor'], decimal_separator=...) y elimina filas con valor NaN si no aportan.
-5. report_df.columns[-2] == 'fecha'  y  report_df.columns[-1] == 'valor'  (orden: nv1, nv2, ..., nvN, fecha, valor).
+5. report_df.columns[-2] == 'fecha'  y  report_df.columns[-1] == 'valor'  (orden: [nota1..notaN,] nv1, nv2, ..., nvN, fecha, valor).
+   NOTAS AL PIE: si el documento trae textos DEBAJO de la tabla (FUENTE, ELABORACIÓN, NOTAS, aclaraciones "(1) ...", "p Información
+   preliminar."), cada fila/línea es una nota y va como columna constante nota1..notaN, las PRIMERAS del DataFrame (antes de nv1).
+   Formato: "ETIQUETA" + ": valor" -> "ETIQUETA: valor" (ej. "FUENTE: Banco Central de Bolivia"); la etiqueta "NOTAS" se omite
+   ("NOTAS" + ": p Información preliminar." -> "p Información preliminar."); una continuación ": texto" -> "texto".
+   Extráelas recorriendo las filas debajo de la última fila de datos; nunca las escribas a mano. Sin notas -> sin columnas nota*.
 6. pd.to_datetime(report_df['fecha'], format='%Y-%m-%d') no debe fallar -> 'fecha' como STRING 'YYYY-MM-DD' (sin '-' ni textos sueltos).
 7. is_all_string_or_nan(report_df): TODAS las columnas excepto la última ('valor') deben ser str o NaN.
    -> NUNCA dejar pd.Timestamp/datetime en 'fecha' (usar .strftime('%Y-%m-%d')).
    -> NUNCA dejar int/float en columnas nv (ej. años 2025 -> '2025'; códigos numéricos -> str). Usa None/NaN para niveles vacíos, no ''.
-8. final_df = insert_metadata(report_df, titles, file_name)  -> agrega al INICIO las columnas 'file', 'titulo1'..'tituloN'.
+8. final_df = insert_metadata(report_df, titles, file_name)  -> agrega al INICIO las columnas 'file', 'titulo1'..'tituloN'
+   (orden final: file, titulo1..N, nota1..N, nv1..nvN, fecha, valor).
 9. robot.validate_data_results(dataframe=final_df, decimal_separator=report.decimal_separator) debe retornar False.
    -> Antes, el test llama a self.robot.text_match(...) heredado de Conversion_Base: NO lo redefinas.
-   -> validate_data_results recibe el DataFrame CON las columnas file/titulo*; filtra por columnas nv*/fecha/valor por NOMBRE, nunca por posición.
+   -> validate_data_results recibe el DataFrame CON las columnas file/titulo*/nota*; filtra por columnas nv*/fecha/valor por NOMBRE, nunca por posición.
    -> Retorna True SOLO si hay una discrepancia real. Para tasas, índices, porcentajes o variaciones (no aditivos) NO sumes componentes: solo valida no vacío, numérico y sin NaN.
 """
 
@@ -588,7 +612,8 @@ class AgentGenerator:
             "       'file_name': os.path.basename(file_path),\n"
             "       'titles': [titulo1, titulo2, ...],  # Extraer TODOS los encabezados superiores del archivo (título principal, fecha de corte/subtítulo, tipo de cambio, unidad monetaria ej. '(En miles de bolivianos)'). NUNCA usar el código del robot ni omitir subtítulos/unidades.\n"
             "       'page_number': int(page_number)\n"
-            "   - df_melted contiene las columnas limpias des-pivotadas: [nv1, nv2, ..., fecha, valor].\n"
+            "   - df_melted contiene las columnas limpias des-pivotadas: [nota1..notaN (si el documento trae notas al pie), nv1, nv2, ..., fecha, valor].\n"
+            "   - NOTAS AL PIE: los textos DEBAJO de la tabla (FUENTE, ELABORACIÓN, NOTAS, '(1) ...') van como columnas constantes nota1..notaN al INICIO de df_melted, una por fila del documento, en orden. 'FUENTE' + ': x' -> 'FUENTE: x'; la etiqueta 'NOTAS' se omite. Extráelas dinámicamente (no las quemes) y NO las uses como filas de datos.\n"
             "   - REGLA DINÁMICA DE JERARQUÍAS (nv1 a nvN segun .agents): La cantidad de niveles es flexible y adaptativa según la estructura del reporte:\n"
             "       * Si las instrucciones incluyen un 'EJEMPLO OFICIAL DE NIVELES (Convert Image)' de Taiga, el DataFrame (df_melted) DEBE reproducir fielmente la cantidad y mapeo de niveles definidos en ese modelo particular (si el modelo pide nv1..nv3, nv1..nv4, nv1..nv5 o nv1..nv6, respetar exactamente esa estructura).\n"
             "       * Si no hay Convert Image, deducir los niveles según la regla de colores de DATAX (.agents/rules/datax_standards.md): nv1=Raíz/Total, nv2=Sector/Agrupador, nv3=Subsector/Entidad, nv4=Instrumento/Detalle, nv5=Sub-instrumento o primer agrupador horizontal, nv6=Moneda o segundo agrupador horizontal.\n"

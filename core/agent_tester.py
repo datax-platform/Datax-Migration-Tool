@@ -250,12 +250,34 @@ def test_conversion_robot_code(
         logs.append(f"[OK] DataFrame con {len(report_df)} filas y columnas {cols}")
 
         # Títulos: deben ser los textos que el documento trae encima de la tabla (Excel, CSV o PDF)
-        from core.title_detection import extract_title_candidates, check_titles
+        from core.title_detection import (
+            extract_title_candidates, check_titles, extract_note_candidates, check_notes, note_columns,
+        )
+
+        # Notas: textos DEBAJO de la tabla (FUENTE, ELABORACIÓN, NOTAS...) -> columnas nota1..N al inicio del df
+        note_info = extract_note_candidates(sample_file_path, page_number=report_dict["page_number"])
+        note_problems, note_warnings = check_notes(report_df, note_info)
+        for w in note_warnings:
+            logs.append(f"[WARN notas] {w}")
+        if note_problems:
+            if note_info.get("confidence") == "alta":
+                return _fail(
+                    "notes",
+                    "Las notas al pie no coinciden con el documento: " + " | ".join(note_problems)
+                    + f" || Notas detectadas debajo de la tabla, en orden: {note_info['notes']}"
+                    + " (extráelas dinámicamente recorriendo las filas bajo la tabla; no las copies al código).",
+                    logs,
+                )
+            for p in note_problems:
+                logs.append(f"[WARN notas] {p} (detección de notas poco segura: no bloquea)")
+        elif note_info.get("notes"):
+            logs.append(f"[OK] Notas al pie coinciden con el documento ({len(note_info['notes'])}: nota1..nota{len(note_info['notes'])})")
+        note_cols = set(note_columns(cols))
 
         title_info = extract_title_candidates(sample_file_path, page_number=report_dict["page_number"])
         if title_info.get("candidates"):
             nv_values = set()
-            for c in cols[:-2]:
+            for c in [c for c in cols[:-2] if c not in note_cols]:
                 nv_values.update(str(v) for v in report_df[c].dropna().unique()[:300])
             title_problems, title_warnings = check_titles(report_dict["titles"], title_info, nv_values)
             for w in title_warnings:
@@ -380,7 +402,7 @@ def test_conversion_robot_code(
                 "validate_data_results",
                 "validate_data_results() retornó True: las sumas/validaciones del reporte no cuadran "
                 "(o la validación es incorrecta para un reporte no aditivo como tasas, índices o variaciones). "
-                "Recuerda que recibe el DataFrame CON las columnas file/titulo1..N agregadas por insert_metadata.",
+                "Recuerda que recibe el DataFrame CON las columnas file/titulo1..N (y nota1..N si el documento trae notas) antes de nv1.",
                 logs,
                 sample_rows=preview,
             )

@@ -23,11 +23,6 @@ from core.github_client import (
 
 router = APIRouter(prefix="/api/download", tags=["Robots de Descarga"])
 
-class RefactorDownloadRequest(BaseModel):
-    code: str
-    raw_code: str
-    download_type: Optional[str] = ""
-
 class MigrateDownloadRequest(BaseModel):
     code: str
     skip_test: bool = False
@@ -169,11 +164,6 @@ async def download_download_file_from_github(req: DownloadGithubFileRequest):
         raise HTTPException(status_code=400, detail="No se pudo descargar el archivo de GitHub")
     text_content = content_bytes.decode("utf-8", errors="ignore")
     return {"success": True, "type": "code", "content": text_content, "filename": req.filename}
-
-@router.post("/refactor")
-def refactor_code(req: RefactorDownloadRequest):
-    code = refactor_download_code(req.raw_code, req.code, req.download_type)
-    return {"code": code}
 
 @router.post("/migrate")
 async def migrate_robot(req: MigrateDownloadRequest):

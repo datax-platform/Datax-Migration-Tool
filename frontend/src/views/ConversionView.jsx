@@ -1941,7 +1941,7 @@ export function ConversionView({ externalLogs = [], onClearLogs }) {
                               <button
                                 type="button"
                                 onClick={() =>
-                                  setSqliteHiddenCols(allSqliteCols.filter((c) => c.toLowerCase().startsWith("titulo")))
+                                  setSqliteHiddenCols(allSqliteCols.filter((c) => /^(titulo|nota)\d+$/i.test(c)))
                                 }
                                 className="text-[10px] px-2 py-0.5 rounded bg-[#f0f0f0] hover:bg-[#e5e5e5] text-[#1a1a1a] font-semibold"
                               >
@@ -2383,7 +2383,7 @@ export function ConversionView({ externalLogs = [], onClearLogs }) {
               <li>La tabla interna del SQLite debe llamarse exactamente <strong><code>columns_to_review</code></strong>.</li>
               <li>La columna debe llamarse estrictamente <strong><code>column</code></strong>.</li>
               <li><strong>SOLO</strong> debe incluir niveles jerárquicos de texto (ej. <code>nv1</code>, <code>nv2</code>, ..., <code>nvN</code>).</li>
-              <li><strong className="text-rose-700 inline-flex items-center gap-1"><AlertTriangle className="w-3 h-3 text-rose-600" /> ESTRICTAMENTE PROHIBIDO:</strong> No incluir la columna <code>valor</code> ni metadatos (<code>file</code>, <code>titulo1..N</code>, <code>fecha</code>).</li>
+              <li><strong className="text-rose-700 inline-flex items-center gap-1"><AlertTriangle className="w-3 h-3 text-rose-600" /> ESTRICTAMENTE PROHIBIDO:</strong> No incluir la columna <code>valor</code> ni metadatos (<code>file</code>, <code>titulo1..N</code>, <code>nota1..N</code>, <code>fecha</code>).</li>
             </ul>
           </div>
 

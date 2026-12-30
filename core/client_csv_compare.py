@@ -57,6 +57,18 @@ def read_client_file(content: bytes, filename: str = "") -> Tuple[pd.DataFrame, 
     return read_client_csv(content), notes
 
 
+def map_unique(series: pd.Series, fn) -> pd.Series:
+    """series.map(fn) calculando fn UNA vez por valor distinto (los meses, años, estaciones... se repiten miles de
+    veces: con muestras grandes esto pasa de segundos a milisegundos). Mismo resultado que series.map(fn)."""
+    codes, uniques = pd.factorize(series, use_na_sentinel=True)
+    vals = [fn(u) for u in uniques]
+    out = pd.Series([None] * len(series), index=series.index, dtype=object)
+    if len(series):
+        lookup = pd.Series(vals + [fn(None)], dtype=object)
+        out = pd.Series(lookup.to_numpy()[codes], index=series.index, dtype=object)
+    return out
+
+
 def _month_number(v: Any) -> Optional[int]:
     if v is None or (isinstance(v, float) and pd.isna(v)):
         return None
@@ -101,8 +113,14 @@ def _similar(a: str, b: str) -> float:
     return max(ratio, jacc, 0.9 * contain)
 
 
+SUGGEST_MAX_PAIRS = 40_000  # más pares = minutos de SequenceMatcher (ej. miles de estaciones contra miles)
+
+
 def _suggest_map(ours: List[str], theirs: List[str]) -> Dict[str, Dict[str, Any]]:
-    """Empareja cada valor nuestro que el cliente no tiene con el valor del cliente más parecido (asignación única)."""
+    """Empareja cada valor nuestro que el cliente no tiene con el valor del cliente más parecido (asignación única).
+    Con demasiados valores distintos no se intenta (sería lentísimo y poco fiable): se devuelve vacío."""
+    if len(ours) * len(theirs) > SUGGEST_MAX_PAIRS:
+        return {}
     pairs = sorted(((_similar(o, t), o, t) for o in ours for t in theirs), reverse=True)
     out: Dict[str, Dict[str, Any]] = {}
     used = set()
@@ -111,6 +129,39 @@ def _suggest_map(ours: List[str], theirs: List[str]) -> Dict[str, Dict[str, Any]
             continue
         out[o] = {"to": t, "score": round(score, 2)}
         used.add(t)
+    return out
+
+
+def _map_by_values(o_dim, c_dim, o_pts, c_pts, only_o: List[str], only_c: List[str]) -> Dict[str, Dict[str, Any]]:
+    """Renombres demostrados por los DATOS: 'a' (nuestro) es 'b' (referencia) si, en los días que ambos tienen,
+    casi todos los valores de b están en a, y ningún otro candidato se le acerca. El parecido del nombre no basta
+    (ej. 'Alto Peñas' y 'Salo_M' son estaciones distintas). o_pts/c_pts: Series de (periodo, valor)."""
+    only_o = [v for v in only_o if v not in EMPTY_MARKERS]
+    if not only_o or not only_c or len(only_o) * len(only_c) > SUGGEST_MAX_PAIRS * 5:
+        return {}
+    so = {a: set(g.dropna()) for a, g in o_pts.groupby(o_dim) if a in set(only_o)}
+    sc = {b: set(g.dropna()) for b, g in c_pts.groupby(c_dim) if b in set(only_c)}
+    days = {a: {p[0] for p in s} for a, s in so.items()}
+    cand = []
+    for b, sb in sc.items():
+        scores = []
+        for a, sa in so.items():
+            shared = {p for p in sb if p[0] in days[a]}
+            if len(shared) >= 8:
+                scores.append((len(shared & sa) / len(shared), len(shared), a))
+        scores.sort(reverse=True)
+        # Dos registros pueden traer valores idénticos (empate): decide el que se llama igual salvo mayúsculas/acentos
+        same = [x for x in scores if x[0] >= 0.8 and _plain(x[2]) == _plain(b)]
+        if len(same) == 1:
+            cand.append((*same[0], b))
+        elif scores and scores[0][0] >= 0.8 and (len(scores) == 1 or scores[1][0] <= 0.6 * scores[0][0]):
+            cand.append((*scores[0], b))
+    out: Dict[str, Dict[str, Any]] = {}
+    used = set()
+    for score, n, a, b in sorted(cand, reverse=True):
+        if a not in out and b not in used:
+            out[a] = {"to": b, "score": round(score, 2), "evidence": n}
+            used.add(b)
     return out
 
 
@@ -123,7 +174,7 @@ def _orden_target(k: str) -> str:
 
 
 def compare_with_client(ours: pd.DataFrame, client: pd.DataFrame, max_examples: int = 15,
-                        reference: str = "cliente") -> Dict[str, Any]:
+                        reference: str = "cliente", sample: bool = False) -> Dict[str, Any]:
     """reference='cliente' (CSV que recibe el cliente: manda también el formato) o 'db_data_core'
     (sus valores coinciden con el cliente, pero su formato no es fiable: se ignoran columnas de tiempo y formato)."""
     fmt_ref = reference == "cliente"
@@ -148,17 +199,25 @@ def compare_with_client(ours: pd.DataFrame, client: pd.DataFrame, max_examples: 
     # 2. Tiempo
     oy, om = _period_cols(ours)
     cy, cm = _period_cols(client)
-    if cy is None and "fecha" in c_by:  # referencia con Fecha y sin Año/Mes
-        f = pd.to_datetime(client[c_by["fecha"]], errors="coerce")
-        client["__anio"], client["__mes"] = f.dt.year.astype("Int64").astype(str), f.dt.month.astype("Int64").astype(str)
-        cy, cm = "__anio", "__mes"
+    # Sin Año/Mes: periodo desde Fecha o tiempo (referencia de DB_DATA_CORE o tabla del producto en SQLite)
+    def _from_date(df, by):
+        f = by.get("fecha") or by.get("tiempo")
+        if f is None:
+            return None, None
+        t = pd.to_datetime(df[f], errors="coerce")
+        df["__anio"], df["__mes"] = t.dt.year.astype("Int64").astype(str), t.dt.month.astype("Int64").astype(str)
+        return "__anio", "__mes"
+    if cy is None:
+        cy, cm = _from_date(client, c_by)
+    if oy is None:
+        oy, om = _from_date(ours, o_by)
     time_info: Dict[str, Any] = {}
     if cm is not None:
-        sample = client[cm].astype(str).str.strip()
-        time_info["client_month"] = "nombre" if sample.str.match(r"^[A-Za-zÁÉÍÓÚáéíóúñÑ]").mean() > 0.5 else "número"
+        month_vals = client[cm].astype(str).str.strip()
+        time_info["client_month"] = "nombre" if month_vals.str.match(r"^[A-Za-zÁÉÍÓÚáéíóúñÑ]").mean() > 0.5 else "número"
     if om is not None:
-        sample = ours[om].astype(str).str.strip()
-        time_info["our_month"] = "nombre" if sample.str.match(r"^[A-Za-zÁÉÍÓÚáéíóúñÑ]").mean() > 0.5 else "número"
+        month_vals = ours[om].astype(str).str.strip()
+        time_info["our_month"] = "nombre" if month_vals.str.match(r"^[A-Za-zÁÉÍÓÚáéíóúñÑ]").mean() > 0.5 else "número"
     time_info["client_has_tiempo"] = any(k in c_by for k in ("tiempo", "fecha"))
     time_info["our_has_tiempo"] = any(k in o_by for k in ("tiempo", "fecha"))
     res["time"] = time_info
@@ -168,7 +227,7 @@ def compare_with_client(ours: pd.DataFrame, client: pd.DataFrame, max_examples: 
         if y is None:
             return None
         yy = pd.to_numeric(df[y], errors="coerce")
-        mm = df[m].map(_month_number) if m is not None else 12
+        mm = map_unique(df[m], _month_number) if m is not None else 12
         return (yy * 100 + pd.to_numeric(mm, errors="coerce")).astype("Int64")
 
     op, cp = _period(ours, oy, om), _period(client, cy, cm)
@@ -212,10 +271,17 @@ def compare_with_client(ours: pd.DataFrame, client: pd.DataFrame, max_examples: 
     dims, facts = [], []
     for k in common:
         (facts if _is_numeric_col(client[c_by[k]]) else dims).append(k)
+    o_pts = c_pts = None
+    if sample and facts and op_j is not None and cp_j is not None:
+        fk = facts[0]
+        o_val, c_val = pd.to_numeric(ours[o_by[fk]], errors="coerce").round(4), _to_num(client[c_by[fk]]).round(4)
+        pts = lambda per, val: pd.Series([(int(p), v) if pd.notna(p) and pd.notna(v) else None
+                                          for p, v in zip(per, val)], index=val.index, dtype=object)
+        o_pts, c_pts = pts(op_j, o_val), pts(cp_j, c_val)
     dim_info = []
     for k in dims:
         oc, cc = o_by[k], c_by[k]
-        ov = ours[oc].map(lambda v: None if v is None or (isinstance(v, float) and pd.isna(v)) else str(v).strip())
+        ov = map_unique(ours[oc], lambda v: None if v is None or (isinstance(v, float) and pd.isna(v)) else str(v).strip())
         cv = client[cc].astype(str).str.strip()
         o_set = set(ov.dropna()) - {""}
         c_set = set(cv) - EMPTY_MARKERS
@@ -226,7 +292,11 @@ def compare_with_client(ours: pd.DataFrame, client: pd.DataFrame, max_examples: 
         dim_info.append({
             "column": cc,
             "only_ours": only_o[:max_examples], "only_client": only_c[:max_examples],
-            "suggested_map": _suggest_map(only_o, only_c),
+            # Con una muestra se exige la prueba de los valores: por parecido saldrían renombres falsos
+            "suggested_map": (_map_by_values(ov, cv, o_pts, c_pts, only_o, only_c) if o_pts is not None
+                              else _suggest_map(only_o, only_c)),
+            "suggest_skipped": len(only_o) * len(only_c) > SUGGEST_MAX_PAIRS,
+            "only_ours_count": len(only_o), "only_client_count": len(only_c),
             "client_empty_marker": client_empty[0] if client_empty else None,
             "our_nulls": our_nulls,
             "equal": not only_o and not only_c,
@@ -256,7 +326,7 @@ def compare_with_client(ours: pd.DataFrame, client: pd.DataFrame, max_examples: 
             k = _plain(d["column"])
             m = {a: v["to"] for a, v in d["suggested_map"].items()}
             marker = d["client_empty_marker"] or "."
-            o_keys[k] = ours[o_by[k]].map(lambda v: marker if v is None or (isinstance(v, float) and pd.isna(v)) or str(v).strip() == "" else m.get(str(v).strip(), str(v).strip()))
+            o_keys[k] = map_unique(ours[o_by[k]], lambda v, m=m, marker=marker: marker if v is None or (isinstance(v, float) and pd.isna(v)) or str(v).strip() == "" else m.get(str(v).strip(), str(v).strip()))
             c_keys[k] = client[c_by[k]].astype(str).str.strip()
         keys = list(o_keys.columns)
         for k in facts:
@@ -293,6 +363,9 @@ def compare_with_client(ours: pd.DataFrame, client: pd.DataFrame, max_examples: 
     for d in dim_info:
         if d["suggested_map"]:
             tips.append(f"{d['column']}: renombrar valores (T9) " + "; ".join(f"'{a}' -> '{v['to']}'" for a, v in d["suggested_map"].items()) + ".")
+        if d.get("suggest_skipped"):
+            tips.append(f"{d['column']}: {d['only_ours_count']} valores nuestros y {d['only_client_count']} de {ref_name} no coinciden; "
+                        f"son demasiados para sugerir renombres automáticos (revisa si la columna está bien mapeada).")
         if d["client_empty_marker"] is not None and d["our_nulls"]:
             tips.append(f"{d['column']}: {ref_name} usa '{d['client_empty_marker']}' donde nosotros dejamos vacío.")
     p = res.get("periods")
@@ -304,7 +377,7 @@ def compare_with_client(ours: pd.DataFrame, client: pd.DataFrame, max_examples: 
             tips.append(f"{f['column']}: {f['equal']} de {f['compared']} montos iguales (cociente típico {f['typical_ratio']}).")
     res["summary"] = tips
     if fmt_ref:
-        res["identity"] = identity_check(ours_in, client_in)
+        res["identity"] = identity_check(ours_in, client_in, sample=sample)
     return res
 
 
@@ -317,7 +390,7 @@ def _cell(v: Any) -> str:
     return str(v)
 
 
-def identity_check(ours: pd.DataFrame, client: pd.DataFrame, max_diffs: int = 60) -> Dict[str, Any]:
+def identity_check(ours: pd.DataFrame, client: pd.DataFrame, max_diffs: int = 60, sample: bool = False) -> Dict[str, Any]:
     """¿Nuestra salida es IDÉNTICA a la muestra de Analyze? (requisito para unir la data nueva con la antigua).
 
     Celda por celda, dentro del rango de periodos de la muestra:
@@ -325,7 +398,9 @@ def identity_check(ours: pd.DataFrame, client: pd.DataFrame, max_diffs: int = 60
     - filas: cada fila de la muestra existe en la nuestra y viceversa (clave = periodo + todas las columnas de texto);
     - texto (dimensiones, orden, Año/Mes/Día): idéntico, con mayúsculas, acentos y ceros;
     - montos: el mismo número (tolerancia 1e-9 relativa, solo para la precisión del float).
-    Los periodos POSTERIORES a la muestra son data nueva: se informan pero no cuentan como diferencia."""
+    Los periodos POSTERIORES a la muestra son data nueva: se informan pero no cuentan como diferencia.
+    sample=True: la referencia es solo una MUESTRA del producto final (ej. tabla de la base SQLite): cada fila de la
+    muestra debe existir en la nuestra, pero nuestras filas de más no son diferencia."""
     o = ours.copy()
     c = client.copy()
     o.columns = [str(x) for x in o.columns]
@@ -358,12 +433,12 @@ def identity_check(ours: pd.DataFrame, client: pd.DataFrame, max_diffs: int = 60
 
     def period(df, y, m, d, f):
         if y is not None:
-            yy = pd.to_numeric(df[y].map(_cell), errors="coerce")
-            mm = pd.to_numeric(df[m].map(_month_number), errors="coerce") if m is not None else pd.Series(12, index=df.index)
-            dd = pd.to_numeric(df[d].map(_cell), errors="coerce") if d is not None else pd.Series(0, index=df.index)
+            yy = pd.to_numeric(map_unique(df[y], _cell), errors="coerce")
+            mm = pd.to_numeric(map_unique(df[m], _month_number), errors="coerce") if m is not None else pd.Series(12, index=df.index)
+            dd = pd.to_numeric(map_unique(df[d], _cell), errors="coerce") if d is not None else pd.Series(0, index=df.index)
             return (yy * 10000 + mm * 100 + dd).astype("Int64")
         if f is not None:
-            t = pd.to_datetime(df[f].map(_cell), errors="coerce")
+            t = pd.to_datetime(map_unique(df[f], _cell), errors="coerce")
             return (t.dt.year * 10000 + t.dt.month * 100 + (t.dt.day if d is not None else 0)).astype("Int64")
         return None
 
@@ -396,7 +471,7 @@ def identity_check(ours: pd.DataFrame, client: pd.DataFrame, max_diffs: int = 60
     def keyed(df, p):
         k = pd.DataFrame({"_p": p.values}, index=df.index)
         for x in text_cols:
-            k[x] = df[x].map(_cell).values
+            k[x] = map_unique(df[x], _cell).values
         return k
 
     ko, kc = keyed(o_in, po_in), keyed(c, pc)
@@ -406,8 +481,8 @@ def identity_check(ours: pd.DataFrame, client: pd.DataFrame, max_diffs: int = 60
         f"repetidas: {dup_o} nuestras, {dup_c} en Analyze" if (dup_o or dup_c) else "")
 
     for x in fact_cols + [t for t in time_cols if t in o.columns]:
-        ko["_o_" + x] = o_in[x].map(_cell).values
-        kc["_c_" + x] = c[x].map(_cell).values
+        ko["_o_" + x] = map_unique(o_in[x], _cell).values
+        kc["_c_" + x] = map_unique(c[x], _cell).values
     mo = ko.drop_duplicates(keys)
     mc = kc.drop_duplicates(keys)
     merged = mo.merge(mc, on=keys, how="outer", indicator=True)
@@ -421,13 +496,19 @@ def identity_check(ours: pd.DataFrame, client: pd.DataFrame, max_diffs: int = 60
     # Filas que Analyze trae VACÍAS (sin ningún monto): suele ser la grilla completa periodo x dimensiones
     c_fact = ["_c_" + x for x in fact_cols]
     only_c_empty = int(only_c[c_fact].apply(lambda col: col.isin(EMPTY_MARKERS)).all(axis=1).sum()) if c_fact else 0
-    add("rows", "Mismas filas en el rango de la muestra", only_o.empty and only_c.empty,
-        f"{len(only_c)} filas de Analyze que no tenemos; {len(only_o)} nuestras que Analyze no tiene"
-        + (f" ({before} anteriores a {fmt_p(cmin)})" if before else ""))
+    if sample:
+        add("rows", "Todas las filas de la muestra existen en nuestro producto", only_c.empty,
+            f"{len(only_c)} filas de la muestra que no tenemos" if not only_c.empty
+            else f"{len(mc)} filas de la muestra encontradas ({len(only_o)} nuestras más, fuera de la muestra: no cuentan)")
+    else:
+        add("rows", "Mismas filas en el rango de la muestra", only_o.empty and only_c.empty,
+            f"{len(only_c)} filas de Analyze que no tenemos; {len(only_o)} nuestras que Analyze no tiene"
+            + (f" ({before} anteriores a {fmt_p(cmin)})" if before else ""))
     for _, r in only_c.head(max_diffs // 3).iterrows():
         diffs.append({"row": row_label(r), "column": "(fila)", "ours": "— no existe —", "client": "existe"})
-    for _, r in only_o.head(max_diffs // 3).iterrows():
-        diffs.append({"row": row_label(r), "column": "(fila)", "ours": "existe", "client": "— no existe —"})
+    if not sample:
+        for _, r in only_o.head(max_diffs // 3).iterrows():
+            diffs.append({"row": row_label(r), "column": "(fila)", "ours": "existe", "client": "— no existe —"})
 
     both = merged[merged["_merge"] == "both"]
 
@@ -595,7 +676,7 @@ def detect_currency_columns(client: pd.DataFrame, missing: List[str], header_to_
         return []
     c_by = {_plain(c): c for c in client.columns}
     yy = pd.to_numeric(client[y], errors="coerce")
-    mm = client[m].map(_month_number) if m is not None else pd.Series(12, index=client.index)
+    mm = pd.to_numeric(map_unique(client[m], _month_number), errors="coerce") if m is not None else pd.Series(12, index=client.index)
     dd = pd.to_numeric(client[c_by["dia"]], errors="coerce") if "dia" in c_by else pd.Series(1, index=client.index)
     dates = pd.to_datetime(pd.DataFrame({"year": yy, "month": mm, "day": dd}), errors="coerce")
     rate = period_rate_dates(dates, "diario" if "dia" in c_by else frequency).map(fx)
@@ -636,7 +717,7 @@ def _ref_period_key(ref: pd.DataFrame) -> Tuple[Optional[pd.Series], str]:
         yy = pd.to_numeric(ref[y], errors="coerce")
         if "mes" not in c_by:
             return yy.astype("Int64"), "anio"
-        mm = pd.to_numeric(ref[c_by["mes"]].map(_month_number), errors="coerce")
+        mm = pd.to_numeric(map_unique(ref[c_by["mes"]], _month_number), errors="coerce")
         if "dia" in c_by:
             dd = pd.to_numeric(ref[c_by["dia"]], errors="coerce")
             return (yy * 10000 + mm * 100 + dd).astype("Int64"), "dia"

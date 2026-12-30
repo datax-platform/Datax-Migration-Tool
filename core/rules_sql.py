@@ -17,6 +17,8 @@ PATTERNS = [
     # Filas 'Total ...' (perfilado)
     ("contains_not", re.compile(
         rf"^dataframe = dataframe\[~dataframe\[{_C}\]\.astype\(str\)\.str\.contains\(r'(.+)', case=False, na=False\)\]$")),
+    # Quedarse solo con algunos valores (ej. los parámetros que publica el producto)
+    ("isin", re.compile(rf"^dataframe = dataframe\[dataframe\[{_C}\]\.isin\((\[.*\])\)\]$")),
     # Fila puntual a quitar (banner, '*')
     ("neq", re.compile(rf"^dataframe = dataframe\[dataframe\[{_C}\] != (.+)\]$")),
     # Código [123] -> columna orden_<dim>
@@ -76,6 +78,9 @@ def parse_rule(rule: str) -> Optional[Dict[str, Any]]:
         try:
             if kind == "contains_not":
                 return {"op": "where", "sql": f"NOT (COALESCE({q(g[0])}::text, '') ~* {lit(_pg_regex(g[1]))})"}
+            if kind == "isin":
+                vals = ast.literal_eval(g[1])
+                return {"op": "where", "sql": f"{q(g[0])} IN ({', '.join(lit(v) for v in vals)})"} if vals else None
             if kind == "neq":
                 return {"op": "where", "sql": f"{q(g[0])} IS DISTINCT FROM {lit(ast.literal_eval(g[1]))}"}
             if kind == "bracket_orden":
@@ -131,9 +136,55 @@ FX_SOURCE = ("bcb", "DATA_D_BO_000000219_01")
 FX_FILTER = "fx.nv4 = 'USD' AND fx.nv5 = 'Tipo de Cambio Oficial (TCO) (BS / USD)'"
 
 
+AUX_SOURCE = "data_aux_prod"
+
+
+def _norm_sql(expr: str) -> str:
+    """Igual que _aux_norm del robot Python: sin acentos, espacios simples y en minúsculas."""
+    return (f"lower(btrim(regexp_replace(regexp_replace(normalize({expr}, NFKD), '[\\u0300-\\u036f]', '', 'g'), "
+            "'\\s+', ' ', 'g')))")
+
+
+def enrich_ctes(prefix: str, prev: str, cols: List[str], cfg: Dict[str, Any], n: int) -> Tuple[List[str], str, List[str]]:
+    """El cruce de enrich_from_aux en SQL: equivalencia manual, nombre exacto o nombre normalizado (si no es ambiguo).
+    Sin dato queda '.', como en el robot Python."""
+    key, columns = cfg["df_key"], cfg["columns"]
+    src = {c: '"' + c.replace('"', '""') + '"' for c in [cfg["aux_key"]] + list(columns)}
+    k = f"btrim({src[cfg['aux_key']]}::text)"
+    aux, cat, mp, out = f"{prefix}_aux{n}_src", f"{prefix}_aux{n}", f"{prefix}_aux{n}_map", f"{prefix}_e{n}"
+    ctes = [
+        f"{aux} AS (\n    -- Tabla auxiliar: columnas que la migración no trae\n    SELECT DISTINCT ON ({k})\n        {k} AS aux_key,\n        "
+        + ",\n        ".join(f"btrim({src[s]}::text) AS {q(d)}" for s, d in columns.items())
+        + f"\n    FROM {{{{ source('{AUX_SOURCE}', '{cfg['table']}') }}}}\n    WHERE {k} <> ''\n    ORDER BY {k}\n)",
+        f"{cat} AS (\n    SELECT a.*, count(*) OVER (PARTITION BY a.aux_norm) AS aux_same\n"
+        f"    FROM (SELECT *, {_norm_sql('aux_key')} AS aux_norm FROM {aux}) a\n)",
+    ]
+    aliases = cfg.get("aliases") or {}
+    alias = "NULL"
+    if aliases:
+        alias = "CASE btrim(k.key) " + " ".join(f"WHEN {lit(a)} THEN {lit(b)}" for a, b in aliases.items()) + " END"
+    ctes.append(
+        f"{mp} AS (\n    SELECT DISTINCT ON (k.key) k.key, a.*\n"
+        f"    FROM (SELECT DISTINCT {q(key)}::text AS key FROM {prev}) k\n"
+        f"    JOIN {cat} a\n      ON a.aux_key = {alias}\n      OR a.aux_key = btrim(k.key)\n"
+        f"      OR (a.aux_same = 1 AND a.aux_norm = {_norm_sql('k.key')})\n"
+        f"    ORDER BY k.key, (a.aux_key = {alias}) DESC NULLS LAST, (a.aux_key = btrim(k.key)) DESC\n)")
+    items = [(f"COALESCE(m.aux_key, p.{q(c)}) AS {q(c)}" if c == key and cfg.get("use_aux_name", True) else f"p.{q(c)}")
+             for c in cols if c not in columns.values()]
+    for s, d in columns.items():
+        empty = (cfg.get("empty_values") or {}).get(s, cfg.get("empty_value"))
+        mark = f"CASE WHEN m.key IS NOT NULL THEN {lit(empty)} END, " if empty else ""
+        items.append(f"COALESCE(NULLIF(m.{q(d)}, ''), {mark}'.') AS {q(d)}")
+    ctes.append(f"{out} AS (\n    SELECT\n        " + ",\n        ".join(items)
+                + f"\n    FROM {prev} p\n    LEFT JOIN {mp} m ON m.key = p.{q(key)}::text\n)")
+    return ctes, out, [c for c in cols if c not in columns.values()] + list(columns.values())
+
+
 def build_steps(prefix: str, base_cte: str, cols: List[str], facts: List[str], rules: List[str],
-                currency: Optional[Dict[str, str]] = None, frequency: str = "") -> Dict[str, Any]:
+                currency: Optional[Dict[str, str]] = None, frequency: str = "",
+                enrichments: Optional[List[Dict[str, Any]]] = None, post_rules: Optional[List[str]] = None) -> Dict[str, Any]:
     """Encadena las reglas (en el mismo orden que Product_Base: limpieza y luego filtros) como CTEs.
+    Con tablas auxiliares: rules, luego el cruce y después post_rules (las que usan columnas del catálogo).
 
     Devuelve {ctes, last, cols, new_dims, new_facts, untranslated}."""
     ctes: List[str] = []
@@ -153,7 +204,14 @@ def build_steps(prefix: str, base_cte: str, cols: List[str], facts: List[str], r
         ctes.append(f"{name} AS (\n{sql}\n)")
         prev = name
 
-    for rule in rules or []:
+    pending = list(rules or []) + ([None] if enrichments else []) + list(post_rules or [])
+    for rule in pending:
+        if rule is None:  # punto del cruce con las tablas auxiliares
+            for n, cfg in enumerate(enrichments, 1):
+                new, prev, cols = enrich_ctes(prefix, prev, cols, cfg, n)
+                ctes.extend(new)
+                new_dims.extend(d for d in cfg["columns"].values() if d not in new_dims)
+            continue
         step = parse_rule(rule)
         if step is None:
             untranslated.append(rule)

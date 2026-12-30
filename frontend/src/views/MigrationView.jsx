@@ -673,7 +673,7 @@ export function MigrationView({ externalLogs = [], onClearLogs }) {
               <button
                 type="button"
                 onClick={() =>
-                  setHiddenColumns(allPreviewCols.filter((c) => c.startsWith("titulo")))
+                  setHiddenColumns(allPreviewCols.filter((c) => /^(titulo|nota)\d+$/i.test(c)))
                 }
                 className="text-[10px] px-2 py-0.5 rounded bg-[#f0f0f0] hover:bg-[#e5e5e5] text-[#1a1a1a] font-semibold"
               >

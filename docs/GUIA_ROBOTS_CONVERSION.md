@@ -30,6 +30,19 @@ En DATAX no almacenamos tablas con matrices de doble entrada. Toda tabla debe se
 
 ---
 
+## 2.1. Notas al pie (`nota1..notaN`)
+Muchos documentos traen información debajo de la tabla (fuente, elaboración, notas). El robot la extrae como columnas constantes al inicio del DataFrame, de modo que tras `insert_metadata()` quedan después de los títulos y antes de `nv1`:
+
+| … titulo1..N | nota1 | nota2 | nota3 | nota4 | nv1 | nv2 | nv3 | fecha | valor |
+|---|---|---|---|---|---|---|---|---|---|
+| … | FUENTE: Banco Central de Bolivia - Autoridad de Supervisión del Sistema Financiero | ELABORACIÓN: Banco Central de Bolivia - Asesoría de Política Económica | p Información preliminar. | CORRESPONDE A OBLIGACIONES CON EL SECTOR PRIVADO | BANCOS MÚLTIPLES | NACIONAL | MN | 2026-10-31 | 4959752.78404 |
+
+- Cada fila (o línea en PDF) bajo la tabla = una nota, en orden.
+- `FUENTE` + `: texto` → `FUENTE: texto`; la etiqueta `NOTAS` se omite; una continuación `: texto` → `texto`.
+- Se extraen dinámicamente; si no hay notas, no hay columnas `nota*`. El validador de la herramienta compara `nota1..N` con las notas del documento.
+
+---
+
 ## 3. Regla Estricta de la Clase Robot
 La clase `Robot` debe tener **única y exclusivamente dos métodos**:
 1. `extraction()`

@@ -41,6 +41,7 @@ git show origin/<nombre-rama>:robot.py
 > ❌ **PROHIBIDO HARDCODEAR LISTAS DE STRINGS**: Nunca escribir listas o diccionarios con los nombres de todas las cuentas o rubros contables.
 > ✅ **USAR CELDAS PIVOTE Y NIVELES ESTRUCTURALES**:
 > - Extraer títulos de encabezado dinámicamente (`titulo1`: nombre reporte, `titulo2`: corte, `titulo3`: tipo de cambio, `titulo4`: denominación/unidad).
+> - Extraer las **notas al pie** dinámicamente (filas bajo la tabla: `FUENTE`, `ELABORACIÓN`, `NOTAS`...) como columnas constantes `nota1..notaN` al inicio de `df_melted` (`FUENTE` + `: x` → `FUENTE: x`; la etiqueta `NOTAS` se omite). Orden final tras `insert_metadata`: `file, titulo1..N, nota1..N, nv1..nvN, fecha, valor`.
 > - Manejar columnas bidimensionales (ej. `nv5`: agrupador `CONSOLIDADO`, `nv6`: moneda `MN`, `ME`, `MV`, `UFV`, `TOTAL`).
 > - **Series de Tiempo Multi-Anuales con Acumulados y Variaciones**:
 >   - Columnas mensuales regulares: `nv5 = None`, `nv6 = None`.

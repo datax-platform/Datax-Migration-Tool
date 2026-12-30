@@ -5,6 +5,7 @@ Muestra de buenas prácticas:
 - Jerarquía de 5 niveles con nv1 como concepto maestro.
 - Fechas dinámicas de corte temporal mensual.
 - Reconciliación matemática en validate_data_results().
+- Notas al pie (FUENTE, ELABORACIÓN, NOTAS) como columnas nota1..notaN antes de nv1.
 """
 
 import os
@@ -95,6 +96,7 @@ class Robot(Conversion_Base):
         curr_sector = None
         curr_entity = None
 
+        last_data_row = 7
         for r in range(7, ws.max_row + 1):
             cell = ws.cell(r, 1)
             val = cell.value
@@ -104,6 +106,7 @@ class Robot(Conversion_Base):
             text = str(val).strip()
             if text.lower().startswith(("(p)", "nota", "fuente", "elaboraci")):
                 break
+            last_data_row = r
 
             bold = cell.font.bold if cell.font else False
             indent = cell.alignment.indent if cell.alignment else 0
@@ -129,6 +132,35 @@ class Robot(Conversion_Base):
 
         df_data = pd.DataFrame(records)
         df_data["valor"] = to_numeric_datax(df_data["valor"], decimal_separator=",").round()
+
+        # 5. Notas al pie: cada fila bajo la tabla es una nota -> nota1..notaN al inicio del DataFrame.
+        #    "FUENTE" + ": x" -> "FUENTE: x"; la etiqueta "NOTAS" se omite; ": x" (continuación) -> "x".
+        def read_footer_notes(first_row):
+            notes = []
+            for r in range(first_row, ws.max_row + 1):
+                parts = [
+                    " ".join(str(ws.cell(r, c).value).split())
+                    for c in range(1, ws.max_column + 1)
+                    if ws.cell(r, c).value is not None and str(ws.cell(r, c).value).strip()
+                ]
+                if not parts:
+                    continue
+                label = None
+                if len(parts) >= 2 and (parts[1].startswith(":") or parts[0].endswith(":")):
+                    label = parts[0].rstrip(":").strip()
+                    parts = [parts[1].lstrip(":").strip()] + parts[2:]
+                elif parts[0].startswith(":"):
+                    parts = [parts[0].lstrip(":").strip()] + parts[1:]
+                value = " ".join(p for p in parts if p)
+                if label and not re.match(r"^notas?$", label, re.I):
+                    value = f"{label}: {value}" if value else label
+                if value and not re.match(r"^notas?:?$", value, re.I):
+                    notes.append(value)
+            return notes
+
+        notes = read_footer_notes(last_data_row + 1)
+        for i, note in enumerate(reversed(notes)):
+            df_data.insert(0, f"nota{len(notes) - i}", note)
 
         metadata_dict = {
             "file_name": file_name,

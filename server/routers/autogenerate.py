@@ -9,10 +9,6 @@ from server.utils.logger_stream import log_manager
 from core.taiga_client import TaigaClient
 from core.agent_generator import (
     AgentGenerator,
-    inspect_sample_file,
-    load_datax_rules,
-    load_doc,
-    load_example,
 )
 from core.agent_tester import test_conversion_robot_code, validate_download_robot_structure
 from core.agent_generator import parse_instruction_params
@@ -206,13 +202,6 @@ def download_attachment(req: DownloadAttachmentRequest):
         return {"success": True, "path": dest_path, "filename": req.filename, "message": msg}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error descargando adjunto: {str(e)}")
-
-@router.post("/inspect-sample")
-def inspect_sample(sample_path: str):
-    if not os.path.isfile(sample_path):
-        raise HTTPException(status_code=404, detail="Archivo de muestra no encontrado")
-    info = inspect_sample_file(sample_path)
-    return {"info": info}
 
 @router.post("/generate-robot")
 async def generate_robot(req: GenerateRobotRequest):
@@ -445,10 +434,3 @@ async def export_to_v2(req: ExportToV2Request):
             "saved_files": saved_files,
             "robot_type": "download"
         }
-
-@router.get("/docs")
-def get_docs():
-    rules = load_datax_rules()
-    return {
-        "rules": rules
-    }
